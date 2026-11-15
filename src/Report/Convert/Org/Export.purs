@@ -50,8 +50,8 @@ import Report.Decorators.Tabular.TabularValue as TV
 
 import Report.Convert.Dhall.Export as DH
 import Report.Convert.Org.Tabular (tabularProperties) as OrgTabular
-import Report.Convert.Org.Node (OrgNode(..))
-import Report.Convert.Org.Node (orgNode, setProperties, printOrg) as Node
+import Report.Convert.Org.Export.OrgNode (OrgNode(..))
+import Report.Convert.Org.Export.OrgNode (orgNode, setProperties, printOrg) as Node
 
 import Yoga.Tree (Tree)
 import Yoga.Tree.Extended (node, leaf, break) as Tree
@@ -73,7 +73,7 @@ toOrg =
     toOrgWith @x @subj_id @subj_tag @item_tag Report.noHooks
 
 
-{-| Every subject and group is a tree of headings and every item is a heading, see `Report.Convert.Org.Node`,
+{-| Every subject and group is a tree of headings and every item is a heading, see `Report.Convert.Org.Export.OrgNode`,
     the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
     the hooks of the nested groups and of the items are called before the hook of their group. |-}
 toOrgWith
@@ -122,6 +122,8 @@ toOrgWith hooks inclRule =
                         , Just $ "Playtime" /\ "FOFO"
                         , mbTrackedAt subjectRec.tabulars <#> \dateRec -> "TrackedAt" /\ docStr (orgDate dateRec)
                         ]
+                    -- `trackedAt` is already written as `TrackedAt`
+                    <> (map docStr <$> _tabularProperties (tabularOf $ Array.filter (_.tkey >>> (_ /= "trackedAt")) subjectRec.tabulars))
                     )
 
         groupNode :: Int -> Group -> OrgNode
@@ -144,9 +146,7 @@ toOrgWith hooks inclRule =
                 planning             = Array.mapMaybe _tabularToPlanning itemRec.tabulars
                 -- the values which were not written as planning
                 tabularProperties    =
-                    _tabularProperties $ Tabular.fromArray'
-                        $ (\{ tkey, tlabel, value } -> { key : tkey, label : tlabel, value })
-                        <$> Array.filter (_tabularToPlanning >>> isNothing) itemRec.tabulars
+                    _tabularProperties $ tabularOf $ Array.filter (_tabularToPlanning >>> isNothing) itemRec.tabulars
                 properties =
                     -- the title is written only when there are other properties
                     if Array.null decoratorsProperties && isNothing mbTagsProperty && Array.null tabularProperties then []
@@ -161,6 +161,9 @@ toOrgWith hooks inclRule =
                 , properties : map docStr <$> properties
                 , body       : []
                 }
+
+        tabularOf :: Array TabularRec -> Tabular TV.TabularValue
+        tabularOf = Tabular.fromArray' <<< map \{ tkey, tlabel, value } -> { key : tkey, label : tlabel, value }
 
         convertTags :: Array RawTag -> Array String
         convertTags =

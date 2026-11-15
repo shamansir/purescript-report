@@ -4,7 +4,7 @@ import Prelude
 
 import Foreign (Foreign, F)
 
-import Data.Maybe (Maybe(..), maybe, fromMaybe, isNothing)
+import Data.Maybe (Maybe(..), maybe, fromMaybe, isNothing, isJust)
 import Data.Array as Array
 import Data.Either (Either)
 import Data.Bifunctor (bimap)
@@ -34,20 +34,25 @@ import Report.Decorators.Stats (Stats(..)) as Stats
 import Report.Decorators.Task (TaskP(..))
 import Report.Decorators.Progress (Progress(..))
 import Report.Decorators.Tabular.Logbook (Logbook(..))
-import Report.Tabular (empty, fromArray') as Tabular
+import Report.Tabular (Tabular, empty, fromArray') as Tabular
 import Report.Decorators.Tabular.TabularValue as TV
 import Report.Convert.Rep.Import.Parser as Parser
 import Report.Convert.Types (ImportError(..))
 import Report.Convert.Generic
 import Report.Core (SDate(..), monthFromInt, dateToRec) as CT
 
-import Report.Impl.Subject (Subject(..)) as Impl
+import Report.Impl.Subject (Subject(..), SubjectId(..)) as Impl
 import Report.Group (Group(..))
 import Report.Impl.Group as Impl
 import Report.Impl.Item (Item(..)) as Impl
 
 import Report.Convert.Smos.Types
 import Report.Convert.Org.Tabular (tabularFromProperties, tabularEntriesFromProperties) as OrgTabular
+
+
+-- | the property of the top-level entries which are the subjects
+subjectIdProperty :: String
+subjectIdProperty = "id"
 
 
 fromSmos :: forall @x @subj_id @subj_tag @item_tag subj group item
@@ -61,19 +66,38 @@ fromSmos yamlStr =
     # runExcept
     # bimap FromJson
         ( \(SmosFile { value: forest }) ->
-            Report.build $ maybe [] pure $ collectSubject 0 "Smos" forest
+            let
+                -- the top-level entries with the `id` property are the subjects, the other trees go to the default subject
+                subjectTrees = Array.filter (isSubjectTree >>> isJust) forest
+                otherTrees = Array.filter (isSubjectTree >>> isNothing) forest
+                defaultSubject =
+                    if Array.null otherTrees && not (Array.null subjectTrees) then []
+                    else [ collectSubject 0 "Smos" Nothing Tabular.empty otherTrees ]
+                subjects =
+                    Array.mapWithIndex
+                        (\idx (SmosTree { entry : SmosEntry e, forest : mbChildren }) ->
+                            collectSubject (idx + Array.length defaultSubject) e.header
+                                (isSubjectTree (SmosTree { entry : SmosEntry e, forest : mbChildren }) <#> Impl.SubjectId)
+                                (maybe Tabular.empty OrgTabular.tabularFromProperties e.properties)
+                                (fromMaybe [] mbChildren)
+                        )
+                        subjectTrees
+            in Report.build $ Array.catMaybes $ defaultSubject <> subjects
         )
     where
-        collectSubject :: Int -> String -> Array SmosTree -> Maybe (subj /\ Array (group /\ Array item))
-        collectSubject idx name forest =
-            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name Nothing
+        isSubjectTree :: SmosTree -> Maybe String
+        isSubjectTree (SmosTree { entry : SmosEntry e }) = e.properties >>= Object.lookup subjectIdProperty
+
+        collectSubject :: Int -> String -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array SmosTree -> Maybe (subj /\ Array (group /\ Array item))
+        collectSubject idx name mbId tabular forest =
+            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name mbId
             >>= \subjId ->
             convertSubject   @subj_id @subj_tag @item_tag @subj @group @item @x
                     (Impl.Subject
                         { id     : subjId
                         , name   : name
                         , stats  : Stats.SYetUnknown
-                        , tabular: Tabular.empty
+                        , tabular: tabular
                         , tags   : []
                         })
                     <#> (_ /\ collectForest [] forest)

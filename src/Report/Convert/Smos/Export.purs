@@ -44,7 +44,7 @@ import Report.Tabular (items, Item(..)) as Tabular
 import Report.Convert.Org.Tabular (atomicPropertyLines, tabularPropertyName) as OrgTabular
 
 import Yoga.Tree (Tree)
-import Yoga.Tree.Extended (node, leaf, break) as Tree
+import Yoga.Tree.Extended (node, leaf, break, value, children) as Tree
 
 import Data.YAML.Foreign.Encode (YValue, class ToYAML, toYAML, printYAML, object)
 
@@ -59,7 +59,7 @@ yv :: YValue -> YValue
 yv = identity
 
 
-type SmosHooks subj group item = Report.ExportHooks subj group item (Array (Tree SmosEntry)) (Tree SmosEntry) SmosEntry
+type SmosHooks subj group item = Report.ExportHooks subj group item (Tree SmosEntry) (Tree SmosEntry) SmosEntry
 
 
 toSmos
@@ -72,8 +72,9 @@ toSmos =
     toSmosWith @x @subj_id @subj_tag @item_tag Report.noHooks
 
 
-{-| Every group is a tree of entries and every item is an entry, the subject is the forest of the file;
-    the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
+{-| Every subject and group is a tree of entries and every item is an entry, all the subjects are in the same file,
+    as the top-level entries with the `id` property (see `Report.Convert.Smos.Import`), except the only subject
+    which has nothing but its `id`, then its groups are at the top level; the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
     the hooks of the nested groups and of the items are called before the hook of their group. |-}
 toSmosWith
     :: forall @x @subj_id @subj_tag @item_tag subj group item
@@ -84,14 +85,40 @@ toSmosWith
     -> String
 toSmosWith hooks inclRule =
     Report.toExportWithOrigins @x @subj_id @subj_tag @item_tag inclRule
-        >>> map (subjectForest >>> printSmosForest)
-        >>> String.joinWith "\n---\n"
+        >>> map subjectTree
+        >>> withoutSoleSubject
+        >>> printSmosForest
     where
-        subjectForest :: Report.SubjectWithOrigins subj group item -> Array (Tree SmosEntry)
-        subjectForest { subject : subj /\ _, groups } =
+        -- the only subject with nothing but its `id` is not written, so that the plain `.smos` files stay as they were
+        withoutSoleSubject :: Array (Tree SmosEntry) -> Array (Tree SmosEntry)
+        withoutSoleSubject = case _ of
+            [ soleSubject ] | onlyHasId (Tree.value soleSubject) -> Tree.children soleSubject
+            subjects -> subjects
+        onlyHasId (SmosEntry entry) =
+            (Object.keys <$> entry.properties) == Just [ "id" ]
+            && isNothing entry.contents && isNothing entry.timestamps && isNothing entry.stateHistory
+            && isNothing entry.tags && isNothing entry.logbook
+
+        subjectTree :: Report.SubjectWithOrigins subj group item -> Tree SmosEntry
+        subjectTree { subject : subj /\ subject, groups } =
             hooks.subject subj
+                $ Tree.node (subjectEntry subject)
                 $ groupTree
                 <$> Report.nestByPath (_.group >>> Tuple.snd >>> unwrap >>> _.path >>> GroupPath.pathToArray) groups
+
+        subjectEntry :: Subject -> SmosEntry
+        subjectEntry subject =
+            let subjectRec = unwrap subject
+                properties = Array.mapMaybe tabularToProperty subjectRec.tabulars
+            in SmosEntry
+                { header       : subjectRec.name
+                , contents     : Nothing
+                , timestamps   : Nothing
+                , properties   : Just $ Object.fromFoldable $ Tuple "id" (unwrap subjectRec.id) : properties
+                , stateHistory : Nothing
+                , tags         : Nothing
+                , logbook      : Nothing
+                }
 
         groupTree :: Tree { group :: group /\ Group, items :: Array (item /\ ItemRec) } -> Tree SmosEntry
         groupTree =

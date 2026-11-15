@@ -1,4 +1,4 @@
-module Report.Convert.Org.Node where
+module Report.Convert.Org.Export.OrgNode where
 
 {- The headings of the `.org` export, before they are printed. The level of every heading is its depth in the tree:
 

@@ -2,7 +2,7 @@ module Report.Convert.Org.Import where
 
 import Prelude
 
-import Data.Maybe (Maybe(..), isNothing, maybe)
+import Data.Maybe (Maybe(..), isNothing, isJust, maybe)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Tuple.Nested ((/\), type (/\))
@@ -23,7 +23,7 @@ import Report.Decorators.Stats (Stats(..)) as Stats
 import Report.Decorators.Task (TaskP(..))
 import Report.Decorators.Progress (Progress(..))
 import Report.Decorators.Tabular.Logbook (Logbook(..))
-import Report.Tabular (empty, fromArray') as Tabular
+import Report.Tabular (Tabular, empty, fromArray') as Tabular
 import Report.Decorators.Tabular.TabularValue as TV
 import Report.Convert.Rep.Import.Parser as Parser
 import Report.Convert.Org.Import.Properties (propertiesToDecorators) as OrgProps
@@ -32,7 +32,7 @@ import Report.Convert.Types (ImportError(..))
 import Report.Convert.Generic
 import Report.Core (dateToRec) as CT
 
-import Report.Impl.Subject (Subject(..)) as Impl
+import Report.Impl.Subject (Subject(..), SubjectId(..)) as Impl
 import Report.Group (Group(..))
 import Report.Impl.Group as Impl
 import Report.Impl.Item (Item(..)) as Impl
@@ -61,24 +61,55 @@ isLeafNode :: OrgNode -> Boolean
 isLeafNode (OrgNode { children }) = Array.null children
 
 
+-- | the property of the top-level headings which are the subjects
+subjectIdProperty :: String
+subjectIdProperty = "Id"
+
+
 fromOrg
     :: forall @x @subj_id @subj_tag @item_tag subj group item
      . ToImport subj_id subj_tag item_tag subj group item x
     => String
     -> Either ImportError (Report subj group item)
 fromOrg orgStr =
-    let nodes = buildNodes $ String.split (String.Pattern "\n") orgStr
-    in Right $ Report.build $ Array.catMaybes [ collectSubject 0 "Org" nodes ]
+    let
+        nodes = buildNodes $ String.split (String.Pattern "\n") orgStr
+        -- the top-level headings with the `Id` property are the subjects, the other headings go to the default subject
+        subjectNodes = Array.filter (isSubjectNode >>> isJust) nodes
+        otherNodes = Array.filter (isSubjectNode >>> isNothing) nodes
+        defaultSubject =
+            if Array.null otherNodes && not (Array.null subjectNodes) then []
+            else [ collectSubject 0 "Org" Nothing Tabular.empty otherNodes ]
+        subjects =
+            Array.mapWithIndex
+                (\idx (OrgNode n) ->
+                    collectSubject (idx + Array.length defaultSubject) n.title
+                        (isSubjectNode (OrgNode n) <#> Impl.SubjectId)
+                        (subjectTabular n.properties)
+                        n.children
+                )
+                subjectNodes
+    in Right $ Report.build $ Array.catMaybes $ defaultSubject <> subjects
   where
-    collectSubject :: Int -> String -> Array OrgNode -> Maybe (subj /\ Array (group /\ Array item))
-    collectSubject idx name nodes =
-        convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name Nothing >>= \subjId ->
+    isSubjectNode :: OrgNode -> Maybe String
+    isSubjectNode (OrgNode n) = Object.lookup subjectIdProperty n.properties
+
+    -- `TrackedAt` is written by the export separately from the other tabular values
+    subjectTabular :: Object String -> Tabular.Tabular TV.TabularValue
+    subjectTabular properties =
+        Tabular.fromArray'
+            $  Array.fromFoldable (Object.lookup "TrackedAt" properties >>= parseOrgDate <#> \date -> { key : "trackedAt", label : "Tracked At", value : TV.date date })
+            <> OrgTabular.tabularEntriesFromProperties properties
+
+    collectSubject :: Int -> String -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array OrgNode -> Maybe (subj /\ Array (group /\ Array item))
+    collectSubject idx name mbId tabular nodes =
+        convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name mbId >>= \subjId ->
             convertSubject @subj_id @subj_tag @item_tag @subj @group @item @x
                 (Impl.Subject
                     { id     : subjId
                     , name   : name
                     , stats  : Stats.SYetUnknown
-                    , tabular: Tabular.empty
+                    , tabular: tabular
                     , tags   : []
                     })
                 <#> (_ /\ collectForest [] nodes)
@@ -166,15 +197,17 @@ buildNodes = go
                             { init: scope, rest: follow } = Array.span
                                 (\ln -> headingLevel ln # maybe true (_ > n))
                                 ls
+                            -- the lines of the heading itself, before its first child
+                            own = Array.takeWhile (headingLevel >>> isNothing) scope
                             node = OrgNode
                                 { level      : n
                                 , taskState  : state
                                 , title      : String.trim title
                                 , tags       : tags
-                                , scheduled  : findTimestamp "SCHEDULED" scope
-                                , deadline   : findTimestamp "DEADLINE" scope
-                                , logbook    : parseLogbookEntries scope
-                                , properties : parsePropertiesBlock scope
+                                , scheduled  : findTimestamp "SCHEDULED" own
+                                , deadline   : findTimestamp "DEADLINE" own
+                                , logbook    : parseLogbookEntries own
+                                , properties : parsePropertiesBlock own
                                 , children   : buildNodes scope
                                 }
                         in Array.cons node (go follow)

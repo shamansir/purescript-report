@@ -12,7 +12,7 @@ import Data.Either (Either)
 
 import Report.Convert.Org.Export as Export
 import Report.Convert.Org.Export (OrgHooks) as Exports
-import Report.Convert.Org.Node (OrgNode(..), OrgNodeRec, orgNode, setProperties, addProperties, addBody) as Exports
+import Report.Convert.Org.Export.OrgNode (OrgNode(..), OrgNodeRec, orgNode, setProperties, addProperties, addBody) as Exports
 import Report.Convert.Generic (ExportHooks, noHooks) as Exports
 import Report.Convert.Org.Import as Import
 

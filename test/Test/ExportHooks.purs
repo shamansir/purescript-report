@@ -100,16 +100,14 @@ spec =
                 Left err -> fail $ printImportError err
                 Right report ->
                     contentsOf report `shouldEqual`
-                        -- `.org` import reads the heading of the subject as a group
-                        [ "Subject of subj" /\ []
-                        , "Parent" /\ [ "first", "extra in Parent after 2" ]
+                        [ "Parent" /\ [ "first", "extra in Parent after 2" ]
                         , "Child" /\ [ "second", "third", "extra in Child after 2" ]
                         ]
 
         it "`smos` hooks receive the originals and what they return is exported" do
             let
                 hooks =
-                    { subject : \(Impl.Subject subj) forest -> forest <> [ Tree.leaf $ entry $ "extra in " <> unwrap subj.id ]
+                    { subject : \(Impl.Subject subj) tree -> Tree.node (Tree.value tree) $ Tree.children tree <> [ Tree.leaf $ entry $ "extra in " <> unwrap subj.id ]
                     , group : \(Group group) tree ->
                         Tree.node (Tree.value tree)
                             $ Tree.children tree
@@ -126,7 +124,7 @@ spec =
                 Left err -> fail $ printImportError err <> "\n" <> exported
                 Right report ->
                     contentsOf report `shouldEqual`
-                        -- the entries without children at the top level are the items of the `_root` group
+                        -- the entries without children right under the subject are the items of the `_root` group
                         [ "_root" /\ [ "extra in subj" ]
                         , "Parent" /\ [ "FIRST", "extra in Parent after 2" ]
                         , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
