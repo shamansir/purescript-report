@@ -29,6 +29,8 @@ import Report.Convert.Generic (RR, RawReport, includeAll)
 import Report.Convert.Org (OrgNode(..), toOrg, toOrgWith, fromOrg, noHooks, orgNode, addProperties) as Org
 import Report.Convert.Smos (SmosEntry(..), toSmos, toSmosWith, fromSmos, noHooks) as Smos
 import Report.Convert.Json (toJson, toJsonWith, fromJson, noHooks) as Json
+import Report.Convert.Rep (RepNode(..), toRep, toRepWith, fromRep, noHooks) as Rep
+import Report.Decorator (Decorator(..)) as Dec
 import Report.Convert.Generic (toExport) as Generic
 import Report.Convert.Types (SubjectWithGroups(..), Subject(..))
 import Yoga.JSON (writePrettyJSON) as JSON
@@ -158,4 +160,36 @@ spec =
                     contentsOf report `shouldEqual`
                         [ "Parent" /\ [ "FIRST", "extra in Parent after 1" ]
                         , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
+                        ]
+
+        it "no hooks is the same as the default `rep` export" do
+            Rep.toRepWith @RR @Impl.SubjectId @RawTag @RawTag Rep.noHooks includeAll sampleReport
+                `shouldEqual` Rep.toRep @RR @Impl.SubjectId @RawTag @RawTag includeAll sampleReport
+
+        it "`rep` hooks receive the originals and what they return is exported" do
+            let
+                hooks =
+                    { subject : \(Impl.Subject subj) -> Tree.update case _ of
+                        Rep.SubjectNode rec -> Rep.SubjectNode rec { name = rec.name <> " of " <> unwrap subj.id }
+                        other -> other
+                    -- the subgroups and the items are already converted when the group hook is called
+                    , group : \(Group group) tree ->
+                        Tree.node (Tree.value tree)
+                            $ Tree.children tree
+                            <> [ Tree.leaf $ Rep.ItemNode { title : "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree), decorators : [], tags : [], tabulars : [] } ]
+                    , item : \(Impl.Item i) rec -> rec { decorators = rec.decorators <> [ Dec.SDescription $ String.toUpper i.title ] }
+                    }
+                exported = Rep.toRepWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
+                shouldContain str =
+                    if String.contains (String.Pattern str) exported then pure unit
+                    else fail $ "Expected `" <> str <> "` in:\n" <> exported
+            shouldContain ": DSC. SECOND"
+            case Rep.fromRep @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
+                Left err -> fail $ printImportError err <> "\n" <> exported
+                Right report -> do
+                    (unfold report <#> \(Impl.Subject subj /\ _) -> subj.name) `shouldEqual` [ "Subject of subj" ]
+                    contentsOf report `shouldEqual`
+                        -- `Parent` has one item and one subgroup
+                        [ "Parent" /\ [ "first", "extra in Parent after 2" ]
+                        , "Child" /\ [ "second", "third", "extra in Child after 2" ]
                         ]

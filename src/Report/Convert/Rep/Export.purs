@@ -3,7 +3,7 @@ module Report.Convert.Rep.Export where
 import Prelude
 
 import Data.Maybe (Maybe(..), maybe, fromMaybe)
-import Data.Tuple (snd) as Tuple
+import Data.Tuple (snd, uncurry) as Tuple
 import Data.Tuple.Nested ((/\), type (/\))
 import Data.Newtype (unwrap)
 import Data.Array ((:))
@@ -22,7 +22,8 @@ import Report.GroupPath (GroupPath)
 import Report.GroupPath as GroupPath
 import Report.Chain as MbW
 import Report.Convert.Types (Subject, SubjectRec, ItemRec, DecoratorRec, TabularRec)
-import Report.Convert.Generic (class ToExport, toExport, IncludeRule) as Report
+import Report.Convert.Generic (class ToExport, IncludeRule, ExportHooks, SubjectWithOrigins, toExportWithOrigins, noHooks, nestByPath) as Report
+import Report.Convert.Rep.Export.RepNode (RepNode(..), SubjectNodeRec, GroupNodeRec, ItemNodeRec)
 import Report.Convert.Text.Decorators.Tags (loadRawId) as CT
 import Report.Convert.Keyed (encodeKey)
 
@@ -47,6 +48,9 @@ import Report.Convert.Rep.Keys
 
 import Report.Convert.Dhall.Export as DH
 
+import Yoga.Tree (Tree)
+import Yoga.Tree.Extended (node, leaf, break, value) as Tree
+
 import Dodo (Doc)
 import Dodo as D
 
@@ -59,122 +63,136 @@ markSym :: SymMarker -> Doc Unit
 markSym (SM marker) = D.text marker <> D.space
 
 
+type RepHooks subj group item = Report.ExportHooks subj group item (Tree RepNode) (Tree RepNode) ItemNodeRec
+
+
 toRep
     :: forall @x @subj_id @subj_tag @item_tag subj group item
      . Report.ToExport subj_id subj_tag item_tag subj group item x
     => Report.IncludeRule subj_id
     -> Report subj group item
     -> String
-toRep inclRule =
-    Report.toExport @x @subj_id @subj_tag @item_tag inclRule
-        >>> unwrap
-        >>> _.subjects
-        >>> map (unwrap >>> convertSubject)
+toRep =
+    toRepWith @x @subj_id @subj_tag @item_tag Report.noHooks
+
+
+{-| Every subject and group is a tree of nodes and every item is a node, see `Report.Convert.Rep.Export.RepNode`,
+    the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
+    the hooks of the nested groups and of the items are called before the hook of their group. |-}
+toRepWith
+    :: forall @x @subj_id @subj_tag @item_tag subj group item
+     . Report.ToExport subj_id subj_tag item_tag subj group item x
+    => RepHooks subj group item
+    -> Report.IncludeRule subj_id
+    -> Report subj group item
+    -> String
+toRepWith hooks inclRule =
+    Report.toExportWithOrigins @x @subj_id @subj_tag @item_tag inclRule
+        >>> map (subjectTree >>> printSubject)
         >>> D.lines
         >>> D.print D.plainText D.fourSpaces
-        -- >>> Array.intersperse (pure "\n\n\n")
-        -- >>> Array.concat
-        -- >>> String.joinWith "\n"
     where
-        mbTrackedAt tabular = Array.find (_.tkey >>> (_ == "trackedAt")) tabular <#> _.value >>= case _ of
-            TV.TVAtomic (AV.OnDate sdate) -> Just $ CT.dateToRec sdate
-            TV.TVAtomic ((OnDate sdate)) -> Just $ CT.dateToRec sdate
-            _ -> Nothing
-        -- mbPlaytime tabular = Tabular.findV "playtime" tabular >>= case _ of
-        --     AV.OnTime timeRec -> Just timeRec
-        --     _ -> Nothing
-
-        convertSubject :: { subject :: Subject, groups :: Array { group :: Group, items :: Array ItemRec } } -> Doc Unit
-        convertSubject { subject, groups } =
+        subjectTree :: Report.SubjectWithOrigins subj group item -> Tree RepNode
+        subjectTree { subject : subj /\ subject, groups } =
             let subjectRec = unwrap subject in
-            markTri subjKW <> D.text subjectRec.name <> D.space <> markSym subjIDKW <> D.text (unwrap subjectRec.id)
-            <> case subjectRec.tags of
-                [] -> mempty
-                _ -> D.break <> (tagsBlock $ convertTagToDocLine <$> subjectRec.tags)
-            <> D.break <> (tabularBlock
-                $ convertTabularToDocLine <$>
-                    subjectRec.tabulars
-                    -- (Array.catMaybes (subjTabularsToPrepend subjectRec) <> subjectRec.tabulars)
-                )
-            <> D.break <> joinWith D.break (mapWithIndex convertGroup groups)
+            hooks.subject subj
+                $ Tree.node (SubjectNode { name : subjectRec.name, id : unwrap subjectRec.id, tags : subjectRec.tags, tabulars : subjectRec.tabulars })
+                $ groupTree
+                <$> Report.nestByPath (_.group >>> Tuple.snd >>> unwrap >>> _.path >>> GroupPath.pathToArray) groups
 
-        decoratorsBlock :: Array (TriMarker /\ NonEmptyArray (Doc Unit)) -> Doc Unit
-        decoratorsBlock [] = mempty
-        decoratorsBlock fields =
-            joinWith D.break $ decoratorLines <$> fields
+        groupTree :: Tree { group :: group /\ Group, items :: Array (item /\ ItemRec) } -> Tree RepNode
+        groupTree =
+            Tree.break \{ group : grp /\ group, items } subgroups ->
+                let groupRec = unwrap group in
+                hooks.group grp
+                    $ Tree.node (GroupNode { title : groupRec.title, path : groupRec.path, tabulars : convertTabularItem <$> Tabular.items groupRec.tabular })
+                    $  ((\(item /\ itemRec) -> Tree.leaf $ ItemNode $ hooks.item item $ itemNode itemRec) <$> items)
+                    <> (groupTree <$> subgroups)
 
-        decoratorLines :: TriMarker /\ NonEmptyArray (Doc Unit) -> Doc Unit
-        decoratorLines (tMarker /\ valueLines) =
-            _markedLines decKW tMarker valueLines
-
-        tagsBlock :: Array (Doc Unit) -> Doc Unit
-        tagsBlock [] = mempty
-        tagsBlock tags =
-            markSym tagKW <> joinWith (D.break <> markSym tagKW) tags
-
-        subjTabularsToPrepend :: SubjectRec -> Array (Maybe TabularRec)
-        subjTabularsToPrepend subjectRec =
-            [ Just { tkey : "id", tlabel : "Id", value : TV.TVAtomic $ AV.PText $ unwrap subjectRec.id }
-            , Just { tkey : "platform", tlabel : "Platform", value : TV.TVAtomic $ AV.PText "FOFO" }
-            , Just { tkey : "playtime", tlabel : "Playtime", value : TV.TVAtomic $ AV.PText "FOFO" }
-            , mbTrackedAt subjectRec.tabulars <#>
-                \dateRec -> { tkey : "trackedAt", tlabel : "Tracked At", value : TV.TVAtomic $ AV.OnDate $ CT.dateFromRec dateRec }
-                -- \dateRec -> "trackedAt" /\ tmfp (P.PTAV AVTOnDate) /\ pure (orgDate dateRec)
-            ]
-
-        -- makeHeading :: Int -> Doc Unit
-        -- makeHeading level =
-        --     D.text (String.joinWith "" (Array.replicate level "*"))
-
-        convertGroup :: Int -> { group :: Group, items :: Array ItemRec } -> Doc Unit
-        convertGroup index { group, items } =
-            let
-                groupRec = unwrap group
-                indentGroup 0 doc = doc
-                indentGroup n doc = D.indent $ indentGroup (n - 1) doc
-                mbPathId = GroupPath.last groupRec.path
-            in
-            indentGroup (GroupPath.howDeep groupRec.path)
-                $ markTri groupKW <> D.text groupRec.title
-                <> case mbPathId of
-                    Just pathId -> D.space <> markSym pathKW <> (D.text $ unwrap pathId)
-                    Nothing -> mempty
-                <> D.break <> tabularBlock
-                    (  [ { id : groupPathTabularId,  label : "Path",  value : _tabularValueLine (tmfp (P.PTAV AVTPText)) $ pure $ convertPath groupRec.path }
-                       , { id : groupIndexTabularId, label : "Index", value : _tabularValueLine (tmfp (P.PTAV AVTPInt)) $ pure $ D.text $ show index }
-                       ]
-                    <> (convertTabularToDocLine <$> convertTabularItem <$> Tabular.items groupRec.tabular)
-                    )
-                <> case items of
-                    [] -> mempty
-                    _ -> D.break <> (joinWith D.break $ D.indent <$> convertItem groupRec.path <$> items)
-
-        convertItem :: GroupPath -> ItemRec -> Doc Unit
-        convertItem grpPath itemRec =
-            D.text itemRec.title
-            <> case itemRec.decorators of
-                  [] -> mempty
-                  _ -> D.break <> (decoratorsBlock $ convertDecoratorToDocLine <$> itemRec.decorators)
-            <> case unwrap itemRec.tags of
-                  [] -> mempty
-                  _ -> D.break <> (tagsBlock $ convertTagToDocLine <$> unwrap itemRec.tags)
-            <> case itemRec.tabulars of
-                  [] -> mempty
-                  _ -> D.break <> (tabularBlock $ convertTabularToDocLine <$> itemRec.tabulars)
+        itemNode :: ItemRec -> ItemNodeRec
+        itemNode itemRec =
+            { title : itemRec.title
+            -- the decorators which could not be read are skipped
+            , decorators : Array.mapMaybe (_.fvalue >>> DH.withImpl @D.Decorator Nothing Just) itemRec.decorators
+            , tags : unwrap itemRec.tags
+            , tabulars : itemRec.tabulars
+            }
 
         convertTabularItem :: Tabular.Item TV.TabularValue -> TabularRec
         convertTabularItem (Tabular.Item { key, label, value }) = { tkey : key, tlabel : label, value }
 
-        convertTabularToDocLine :: TabularRec -> TabularRenderRec
-        convertTabularToDocLine tabRec =
-            { id : tabRec.tkey, label : tabRec.tlabel, value : _tabularValueDoc tabRec.value }
 
-        convertDecoratorToDocLine :: DecoratorRec -> TriMarker /\ NonEmptyArray (Doc Unit)
-        convertDecoratorToDocLine modRec =
-            DH.withImpl @D.Decorator
-                (tmfp (P.PTAV AVTError) /\ pure (D.text "CONVERSION ERROR"))
-                _decoratorDocLines
-                modRec.fvalue
+-- | The groups are written flat, one after another, with their indexes in this order.
+printSubject :: Tree RepNode -> Doc Unit
+printSubject =
+    Tree.break \root children ->
+        let
+            -- the nested groups are written after the items of their group
+            flatGroups :: Array (Tree RepNode) -> Array (GroupNodeRec /\ Array ItemNodeRec)
+            flatGroups = Array.concatMap $ Tree.break \node nodeChildren -> case node of
+                GroupNode groupRec -> Array.cons (groupRec /\ Array.mapMaybe itemOf nodeChildren) (flatGroups nodeChildren)
+                _ -> flatGroups nodeChildren
+            itemOf tree = case Tree.value tree of
+                ItemNode itemRec -> Just itemRec
+                _ -> Nothing
+            groupsDocs = mapWithIndex printGroup $ flatGroups children
+        in case root of
+            SubjectNode subjectRec ->
+                markTri subjKW <> D.text subjectRec.name <> D.space <> markSym subjIDKW <> D.text subjectRec.id
+                <> case subjectRec.tags of
+                    [] -> mempty
+                    _ -> D.break <> (_tagsBlock $ convertTagToDocLine <$> subjectRec.tags)
+                <> D.break <> (tabularBlock $ _tabularRenderRec <$> subjectRec.tabulars)
+                <> D.break <> joinWith D.break groupsDocs
+            _ -> joinWith D.break groupsDocs
+
+
+printGroup :: Int -> GroupNodeRec /\ Array ItemNodeRec -> Doc Unit
+printGroup index (groupRec /\ items) =
+    let
+        indentGroup 0 doc = doc
+        indentGroup n doc = D.indent $ indentGroup (n - 1) doc
+        mbPathId = GroupPath.last groupRec.path
+    in
+    indentGroup (GroupPath.howDeep groupRec.path)
+        $ markTri groupKW <> D.text groupRec.title
+        <> case mbPathId of
+            Just pathId -> D.space <> markSym pathKW <> (D.text $ unwrap pathId)
+            Nothing -> mempty
+        <> D.break <> tabularBlock
+            (  [ { id : groupPathTabularId,  label : "Path",  value : _tabularValueLine (tmfp (P.PTAV AVTPText)) $ pure $ convertPath groupRec.path }
+               , { id : groupIndexTabularId, label : "Index", value : _tabularValueLine (tmfp (P.PTAV AVTPInt)) $ pure $ D.text $ show index }
+               ]
+            <> (_tabularRenderRec <$> groupRec.tabulars)
+            )
+        <> case items of
+            [] -> mempty
+            _ -> D.break <> (joinWith D.break $ D.indent <$> printItem <$> items)
+
+
+printItem :: ItemNodeRec -> Doc Unit
+printItem itemRec =
+    D.text itemRec.title
+    <> case itemRec.decorators of
+          [] -> mempty
+          _ -> D.break <> (joinWith D.break $ (Tuple.uncurry $ _markedLines decKW) <$> _decoratorDocLines <$> itemRec.decorators)
+    <> case itemRec.tags of
+          [] -> mempty
+          _ -> D.break <> (_tagsBlock $ convertTagToDocLine <$> itemRec.tags)
+    <> case itemRec.tabulars of
+          [] -> mempty
+          _ -> D.break <> (tabularBlock $ _tabularRenderRec <$> itemRec.tabulars)
+
+
+_tagsBlock :: Array (Doc Unit) -> Doc Unit
+_tagsBlock [] = mempty
+_tagsBlock tags =
+    markSym tagKW <> joinWith (D.break <> markSym tagKW) tags
+
+
+_tabularRenderRec :: TabularRec -> TabularRenderRec
+_tabularRenderRec tabRec =
+    { id : tabRec.tkey, label : tabRec.tlabel, value : _tabularValueDoc tabRec.value }
 
 
 {- Tabular values: `; MRK. <value>`, the lines after the first one of the multi-line values are `>>> <line>`.
