@@ -16,7 +16,6 @@ import Report.Class (convertFrom)
 import Report.Group (Group)
 import Report.Convert.Generic (class ToExport, class ToImport, uniqueIdFromTitle)
 import Report.Chain as C
-import Report.Web.Component as ForWeb
 import Report.Impl.Item (Item(..))
 import Report.Impl.Subject (Subject(..), SubjectId)
 import Report.Tabular as Tabular
@@ -53,9 +52,6 @@ fromArray :: Array (Game /\ GameAchievements) -> RawAchievements
 fromArray = Map.fromFoldable >>> RawAchievements
 
 
-instance ForWeb.Is GameId GameTag TagKind Tag Game Group Achievement RawAchievements
-instance ForWeb.Has       GameTag         Tag Game Group Achievement RawAchievements
-instance ForWeb.Modify                    Tag      Group Achievement RawAchievements
 instance ToExport  GameId GameTag         Tag Game Group Achievement RawAchievements
 instance ToImport  GameId GameTag         Tag Game Group Achievement RawAchievements where
     convertSubjectId idx name = Just <<< convertSubjectId idx name
@@ -66,9 +62,6 @@ instance ToImport  GameId GameTag         Tag Game Group Achievement RawAchievem
     convertItemTag    = Just <<< convertItemTag
 
 
-instance ForWeb.Is GameId GameTag TagKind Tag Game Group Achievement GamesReportW
-instance ForWeb.Has       GameTag         Tag Game Group Achievement GamesReportW
-instance ForWeb.Modify                    Tag      Group Achievement GamesReportW
 instance ToExport  GameId GameTag         Tag Game Group Achievement GamesReportW
 instance ToImport  GameId GameTag         Tag Game Group Achievement GamesReportW where
     convertSubjectId idx name = Just <<< convertSubjectId idx name

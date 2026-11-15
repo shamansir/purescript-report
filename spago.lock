@@ -6,14 +6,13 @@
         "core": {
           "dependencies": [
             "argonaut-generic",
+            "colors",
             "console",
             "dodo-printer",
             "dotlang",
             "effect",
             "either",
             "exists",
-            "halogen",
-            "halogen-svg-elems",
             "maybe",
             "newtype",
             "node-child-process",
@@ -35,7 +34,6 @@
             "argonaut-generic",
             "arraybuffer-types",
             "arrays",
-            "avar",
             "bifunctors",
             "catenable-lists",
             "colors",
@@ -46,7 +44,6 @@
             "datetime",
             "distributive",
             "dodo-printer",
-            "dom-indexed",
             "dotlang",
             "effect",
             "either",
@@ -57,27 +54,19 @@
             "foldable-traversable",
             "foreign",
             "foreign-object",
-            "fork",
             "free",
-            "freeap",
             "functions",
             "functors",
             "gen",
             "graphs",
-            "halogen",
-            "halogen-subscriptions",
-            "halogen-svg-elems",
-            "halogen-vdom",
             "identity",
             "integers",
             "invariant",
             "js-bigints",
             "js-date",
-            "js-promise",
             "lazy",
             "lists",
             "maybe",
-            "media-types",
             "newtype",
             "node-buffer",
             "node-child-process",
@@ -116,17 +105,7 @@
             "unfoldable",
             "unicode",
             "unsafe-coerce",
-            "unsafe-reference",
             "variant",
-            "web-clipboard",
-            "web-dom",
-            "web-events",
-            "web-file",
-            "web-html",
-            "web-pointerevents",
-            "web-storage",
-            "web-touchevents",
-            "web-uievents",
             "yaml-next",
             "yoga-json",
             "yoga-tree",
@@ -135,21 +114,13 @@
         },
         "test": {
           "dependencies": [
-            "affjax",
-            "affjax-node",
-            "affjax-web",
             "debug",
             "diff-compare",
-            "fetch",
-            "fetch-yoga-json",
             "spec",
             "spec-node"
           ],
           "build_plan": [
             "aff",
-            "affjax",
-            "affjax-node",
-            "affjax-web",
             "ansi",
             "argonaut-codecs",
             "argonaut-core",
@@ -172,32 +143,22 @@
             "exceptions",
             "exists",
             "exitcodes",
-            "fetch",
-            "fetch-yoga-json",
             "foldable-traversable",
             "foreign",
             "foreign-object",
             "fork",
-            "form-urlencoded",
             "free",
             "functions",
             "functors",
             "gen",
-            "http-methods",
             "identity",
             "integers",
             "invariant",
-            "js-bigints",
             "js-date",
-            "js-fetch",
-            "js-promise",
-            "js-promise-aff",
-            "js-uri",
             "lazy",
             "lcg",
             "lists",
             "maybe",
-            "media-types",
             "mmorph",
             "newtype",
             "node-buffer",
@@ -237,17 +198,7 @@
             "type-equality",
             "typelevel-prelude",
             "unfoldable",
-            "unsafe-coerce",
-            "variant",
-            "web-dom",
-            "web-events",
-            "web-file",
-            "web-html",
-            "web-storage",
-            "web-streams",
-            "web-xhr",
-            "yoga-json",
-            "yoga-tree"
+            "unsafe-coerce"
           ]
         }
       }
@@ -817,7 +768,8 @@
     },
     "extra_packages": {
       "diff-compare": {
-        "path": "../purescript-diff-compare"
+        "git": "https://github.com/shamansir/purescript-diff-compare.git",
+        "ref": "7ecc0fc2ba47b3cd9c2653182fb6a94914a8f400"
       },
       "dotlang": {
         "git": "https://github.com/shamansir/purescript-dotlang.git",
@@ -859,49 +811,6 @@
         "tailrec",
         "transformers",
         "unsafe-coerce"
-      ]
-    },
-    "affjax": {
-      "type": "registry",
-      "version": "13.0.0",
-      "integrity": "sha256-dpOV8ELNqUVBwxE6eKFdnFky+sLwPFANrFUzIxQablk=",
-      "dependencies": [
-        "aff",
-        "argonaut-core",
-        "arraybuffer-types",
-        "foreign",
-        "form-urlencoded",
-        "http-methods",
-        "integers",
-        "media-types",
-        "nullable",
-        "refs",
-        "unsafe-coerce",
-        "web-xhr"
-      ]
-    },
-    "affjax-node": {
-      "type": "registry",
-      "version": "1.0.0",
-      "integrity": "sha256-GWxbB7X+Fac/9q+vWi0rE1E/MIvZjYUMrcYrtaQFWn0=",
-      "dependencies": [
-        "aff",
-        "affjax",
-        "either",
-        "maybe",
-        "prelude"
-      ]
-    },
-    "affjax-web": {
-      "type": "registry",
-      "version": "1.0.0",
-      "integrity": "sha256-sHg+G50LDoZYG6UHvUiH1ZLT/UHIXaEF5DUBaPXxtxM=",
-      "dependencies": [
-        "aff",
-        "affjax",
-        "either",
-        "maybe",
-        "prelude"
       ]
     },
     "ansi": {
@@ -1118,8 +1027,9 @@
       ]
     },
     "diff-compare": {
-      "type": "local",
-      "path": "../purescript-diff-compare",
+      "type": "git",
+      "url": "https://github.com/shamansir/purescript-diff-compare.git",
+      "rev": "7ecc0fc2ba47b3cd9c2653182fb6a94914a8f400",
       "dependencies": [
         "arrays",
         "bifunctors",
@@ -1162,18 +1072,6 @@
         "safe-coerce",
         "strings",
         "tuples"
-      ]
-    },
-    "dom-indexed": {
-      "type": "registry",
-      "version": "13.0.0",
-      "integrity": "sha256-Tr9uDQdmKN4TUGMg1/4KzsVu5zPa8OqKB4N6/S2a8vU=",
-      "dependencies": [
-        "media-types",
-        "prelude",
-        "web-clipboard",
-        "web-pointerevents",
-        "web-touchevents"
       ]
     },
     "dotlang": {
@@ -1254,47 +1152,6 @@
         "enums"
       ]
     },
-    "fetch": {
-      "type": "registry",
-      "version": "4.1.0",
-      "integrity": "sha256-AY3VFeK1Y0Mc6Gsr0DCXlbAn4MnhCXFW48EJW8XMdDI=",
-      "dependencies": [
-        "aff",
-        "arraybuffer-types",
-        "bifunctors",
-        "effect",
-        "either",
-        "foreign",
-        "http-methods",
-        "js-fetch",
-        "js-promise",
-        "js-promise-aff",
-        "maybe",
-        "newtype",
-        "ordered-collections",
-        "prelude",
-        "record",
-        "strings",
-        "typelevel-prelude",
-        "web-file",
-        "web-streams"
-      ]
-    },
-    "fetch-yoga-json": {
-      "type": "registry",
-      "version": "1.1.0",
-      "integrity": "sha256-+QafoQYDLcBsA4R1qjX29hFs/lCOvAuDr+bZc4UD5U8=",
-      "dependencies": [
-        "aff",
-        "either",
-        "exceptions",
-        "foreign",
-        "lists",
-        "prelude",
-        "transformers",
-        "yoga-json"
-      ]
-    },
     "foldable-traversable": {
       "type": "registry",
       "version": "6.0.0",
@@ -1356,20 +1213,6 @@
         "aff"
       ]
     },
-    "form-urlencoded": {
-      "type": "registry",
-      "version": "7.0.0",
-      "integrity": "sha256-+8F0S6thSLsC1GfQiTdTt6jyTMuhsgKLciBUzde9aFU=",
-      "dependencies": [
-        "foldable-traversable",
-        "js-uri",
-        "maybe",
-        "newtype",
-        "prelude",
-        "strings",
-        "tuples"
-      ]
-    },
     "free": {
       "type": "registry",
       "version": "7.1.0",
@@ -1389,17 +1232,6 @@
         "transformers",
         "tuples",
         "unsafe-coerce"
-      ]
-    },
-    "freeap": {
-      "type": "registry",
-      "version": "7.0.0",
-      "integrity": "sha256-e7SiV9rg+rVARsU9cxA/02sps7ubogvVgYwj8nWosX4=",
-      "dependencies": [
-        "const",
-        "exists",
-        "gen",
-        "lists"
       ]
     },
     "functions": {
@@ -1456,84 +1288,6 @@
         "ordered-collections"
       ]
     },
-    "halogen": {
-      "type": "registry",
-      "version": "7.0.0",
-      "integrity": "sha256-YrUm27QEiE1DyGaGJ5MNLVg4H/P3gnX/NVv1gRtWjB4=",
-      "dependencies": [
-        "aff",
-        "avar",
-        "console",
-        "const",
-        "dom-indexed",
-        "effect",
-        "foreign",
-        "fork",
-        "free",
-        "freeap",
-        "halogen-subscriptions",
-        "halogen-vdom",
-        "media-types",
-        "nullable",
-        "ordered-collections",
-        "parallel",
-        "profunctor",
-        "transformers",
-        "unsafe-coerce",
-        "unsafe-reference",
-        "web-file",
-        "web-uievents"
-      ]
-    },
-    "halogen-subscriptions": {
-      "type": "registry",
-      "version": "2.0.0",
-      "integrity": "sha256-1eBtVZENgGtKuOY9H0iuYD3dO1CSqmOIyhYe4OhypOU=",
-      "dependencies": [
-        "arrays",
-        "effect",
-        "foldable-traversable",
-        "functors",
-        "refs",
-        "safe-coerce",
-        "unsafe-reference"
-      ]
-    },
-    "halogen-svg-elems": {
-      "type": "registry",
-      "version": "8.0.0",
-      "integrity": "sha256-Qt5bQm6CmqinstHajIn/o4eNTNpZVOODBgMlWTC8P24=",
-      "dependencies": [
-        "halogen"
-      ]
-    },
-    "halogen-vdom": {
-      "type": "registry",
-      "version": "8.0.0",
-      "integrity": "sha256-jk6aj/tH630skFVk6mB5Q+0g2zb897KX72T63fJhJ2Y=",
-      "dependencies": [
-        "bifunctors",
-        "effect",
-        "foreign",
-        "foreign-object",
-        "maybe",
-        "prelude",
-        "refs",
-        "tuples",
-        "unsafe-coerce",
-        "web-html"
-      ]
-    },
-    "http-methods": {
-      "type": "registry",
-      "version": "6.0.0",
-      "integrity": "sha256-S0UjrJSgwJxEsFHM/pX77dM8V4HfvvDqdHPckQrtxMs=",
-      "dependencies": [
-        "either",
-        "prelude",
-        "strings"
-      ]
-    },
     "identity": {
       "type": "registry",
       "version": "6.0.0",
@@ -1587,63 +1341,6 @@
         "now"
       ]
     },
-    "js-fetch": {
-      "type": "registry",
-      "version": "0.2.1",
-      "integrity": "sha256-jsMrMh8kIUW5bHbHl7hy8ev/iMru1MzfDa+hoAxo14Q=",
-      "dependencies": [
-        "arraybuffer-types",
-        "arrays",
-        "effect",
-        "foldable-traversable",
-        "foreign",
-        "foreign-object",
-        "functions",
-        "http-methods",
-        "js-promise",
-        "maybe",
-        "newtype",
-        "prelude",
-        "record",
-        "tuples",
-        "typelevel-prelude",
-        "unfoldable",
-        "web-file",
-        "web-streams"
-      ]
-    },
-    "js-promise": {
-      "type": "registry",
-      "version": "1.0.0",
-      "integrity": "sha256-u+6+ofIwT5XhT2fbMu4dShwkyWGfPRt9642Cnzw/Wvk=",
-      "dependencies": [
-        "effect",
-        "exceptions",
-        "foldable-traversable",
-        "functions",
-        "maybe",
-        "prelude"
-      ]
-    },
-    "js-promise-aff": {
-      "type": "registry",
-      "version": "1.0.0",
-      "integrity": "sha256-gEKAdNnTWjXS+tTp/AhYl/ezloKfuoQFcBKrdOx2USo=",
-      "dependencies": [
-        "aff",
-        "foreign",
-        "js-promise"
-      ]
-    },
-    "js-uri": {
-      "type": "registry",
-      "version": "3.1.0",
-      "integrity": "sha256-7waHOctAfqhhw540FNJ7C/YsDMQW9TmA+SpHhduH6Uw=",
-      "dependencies": [
-        "functions",
-        "maybe"
-      ]
-    },
     "lazy": {
       "type": "registry",
       "version": "6.0.0",
@@ -1694,15 +1391,6 @@
       "dependencies": [
         "control",
         "invariant",
-        "newtype",
-        "prelude"
-      ]
-    },
-    "media-types": {
-      "type": "registry",
-      "version": "6.0.0",
-      "integrity": "sha256-3Wyq+vfqJFTmy1k6DGVnXStxtZxgK631wusDPzlFVxg=",
-      "dependencies": [
         "newtype",
         "prelude"
       ]
@@ -2378,14 +2066,6 @@
       "integrity": "sha256-0L1QsaY20OILjfU5TV72d3U/tSjhmL9hJ32WMp857Lk=",
       "dependencies": []
     },
-    "unsafe-reference": {
-      "type": "registry",
-      "version": "5.0.0",
-      "integrity": "sha256-ttSJTQUnK8AK2eGOsfRxLUJEDPL6pnmExjbiOqfwC6I=",
-      "dependencies": [
-        "prelude"
-      ]
-    },
     "variant": {
       "type": "registry",
       "version": "8.0.0",
@@ -2399,119 +2079,6 @@
         "record",
         "tuples",
         "unsafe-coerce"
-      ]
-    },
-    "web-clipboard": {
-      "type": "registry",
-      "version": "6.0.0",
-      "integrity": "sha256-3CV0txwKddLoj8qBrRjUWbiX0M8+rnOpi1iApr5PEb0=",
-      "dependencies": [
-        "js-promise",
-        "web-html"
-      ]
-    },
-    "web-dom": {
-      "type": "registry",
-      "version": "6.0.0",
-      "integrity": "sha256-rVeqkxChkjqisDvOujy9BMEgGqJkwX3t6g21bXfiG5o=",
-      "dependencies": [
-        "web-events"
-      ]
-    },
-    "web-events": {
-      "type": "registry",
-      "version": "4.0.0",
-      "integrity": "sha256-wZNeldG0OU+8qGycUJ9e6vxf1/GC4Ep4OlRMhvjs9LA=",
-      "dependencies": [
-        "datetime",
-        "enums",
-        "foreign",
-        "nullable"
-      ]
-    },
-    "web-file": {
-      "type": "registry",
-      "version": "4.0.0",
-      "integrity": "sha256-txsdkeWBKU/+5v9m5c6kysgJQSDyV1r7MHaeT4STpjQ=",
-      "dependencies": [
-        "foreign",
-        "media-types",
-        "web-dom"
-      ]
-    },
-    "web-html": {
-      "type": "registry",
-      "version": "4.1.1",
-      "integrity": "sha256-yOuZJGUxFrivHKpo/jKuKzFZaq6PPPE64ftSysXFssk=",
-      "dependencies": [
-        "js-date",
-        "web-dom",
-        "web-file",
-        "web-storage"
-      ]
-    },
-    "web-pointerevents": {
-      "type": "registry",
-      "version": "2.0.0",
-      "integrity": "sha256-mQbm1V36u3It2WdYMAXtzLBJl3uRAhN4BjeZTw3LWN8=",
-      "dependencies": [
-        "effect",
-        "maybe",
-        "prelude",
-        "web-dom",
-        "web-uievents"
-      ]
-    },
-    "web-storage": {
-      "type": "registry",
-      "version": "5.0.0",
-      "integrity": "sha256-YJfos55oeKtBStNfoWfeflSy8j+4IDym5eaZtIY7YM4=",
-      "dependencies": [
-        "nullable",
-        "web-events"
-      ]
-    },
-    "web-streams": {
-      "type": "registry",
-      "version": "4.0.0",
-      "integrity": "sha256-iKQbHh/3wNOWyGTZmWJZ1Yuri9J/wQIJKXcxrELaHVo=",
-      "dependencies": [
-        "arraybuffer-types",
-        "effect",
-        "exceptions",
-        "js-promise",
-        "nullable",
-        "prelude",
-        "tuples"
-      ]
-    },
-    "web-touchevents": {
-      "type": "registry",
-      "version": "4.0.0",
-      "integrity": "sha256-H02c53BJlHDlAgogj/x8bM7PagJjhMMrMPYy9I7Rf0s=",
-      "dependencies": [
-        "web-uievents"
-      ]
-    },
-    "web-uievents": {
-      "type": "registry",
-      "version": "5.0.0",
-      "integrity": "sha256-yh9uVLIGu8wE1+jwLehtfsRfR1eyiShhIMMhBPqKybE=",
-      "dependencies": [
-        "web-html"
-      ]
-    },
-    "web-xhr": {
-      "type": "registry",
-      "version": "5.0.1",
-      "integrity": "sha256-gxQgeGwvF/NyGdw0FJ9IzXI3gqIMNb8oQO8X+p5jDyw=",
-      "dependencies": [
-        "arraybuffer-types",
-        "datetime",
-        "http-methods",
-        "web-dom",
-        "web-file",
-        "web-html"
       ]
     },
     "yaml-next": {

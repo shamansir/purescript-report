@@ -21,7 +21,6 @@ import Report.Decorators.Stats (Stats(..))
 import Report.Decorators.Tags (Tags(..))
 import Report.AtomicValue (AtomicValue(..)) as AV
 import Report.Decorators.Progress (Progress(..), loadNProgress)
-import Report.Web.Decorators.Tags.Colors as TC
 import Report.Modify
 import Report.Decorator (Decorator, Decorators)
 import Report.Decorator as Decorators
@@ -181,7 +180,11 @@ instance IsTag Tag where
     tagContent :: Tag -> Chain String
     tagContent = unwrap >>> End
     tagColors :: Tag -> TagColors
-    tagColors = const $ TC.tagVar10
+    tagColors = const tagColors_
+
+
+tagColors_ :: TagColors
+tagColors_ = { background : "transparent", text : "black", border : "blue" }
 
 
 instance ConvertTo (Chain String) Tag where
@@ -223,7 +226,7 @@ instance IsTag TagKind where
     tagContent :: TagKind -> Chain String
     tagContent = unwrap >>> End
     tagColors :: TagKind -> TagColors
-    tagColors = const $ TC.tagVar10
+    tagColors = const tagColors_
 
 
 instance IsSortable TagKind Tag where

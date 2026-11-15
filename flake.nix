@@ -7,6 +7,8 @@
     mkSpagoDerivation = {
       url = "github:jeslie0/mkSpagoDerivation";
       inputs = {
+        # the later `purescript-overlay` has no `nix/from-yaml.nix` which `mkSpagoDerivation` imports
+        ps-overlay.url = "github:thomashoneyman/purescript-overlay/d7ed2f4e30d39ceabe9689eed1b1686d9a11e2ca";
         registry.url = "github:purescript/registry/fe3f499706755bb8a501bf989ed0f592295bb4e3";
         registry-index.url = "github:purescript/registry-index/a349ca528812c89915ccc98cfbd97c9731aa5d0b";
       };
@@ -41,6 +43,8 @@
 
         myPackage =
             pkgs.mkSpagoDerivation {
+              # given explicitly, so that `mkSpagoDerivation` would not parse `spago.yaml`, its parser fails on it
+              pname = "report";
               spagoYaml = ./spago.yaml;
               spagoLock = ./spago.lock;
               src = ./.;
@@ -50,24 +54,20 @@
                 # nixpkgs_24_11.libtinfo
                 # nixpkgs_24_11.nodePackages.parcel
               ];
-              buildPhase = "spago build --json-errors";
-              installPhase = "mkdir $out; cp -r ./web $out";
+              buildPhase = ''
+                spago build --json-errors
+                spago bundle --module Report.Cli --platform node --bundle-type app --outfile ./report-cli.js
+              '';
+              installPhase = "mkdir $out; cp ./report-cli.js $out";
               buildNodeModulesArgs = {
                 npmRoot = ./.;
                 nodejs = pkgs.nodejs;
               };
             };
 
-        myApp = {
-            type = "app";
-            program = "sh ./serve-demo-games-nix.sh";
-        };
-
       in
         {
           packages.default = myPackage;
-
-          apps.default = myApp;
 
           devShells.default = pkgs.mkShell {
             buildInputs = buildDependencies ++ devOnlyDependencies;
