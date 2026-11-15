@@ -267,6 +267,7 @@ _readLevels (PValueTag atag) frgn =
         "LVLIO" -> LevelsO <$> convertLevelsIO <$> (readImpl frgn :: F { reached :: Int, levels :: Array { maximum :: Maybe Int, name :: String, date :: Maybe DateRec } }) -- legacy, from Dhall
         "LVLS" -> LevelsS <$> (readImpl frgn :: F LevelsS)
         "LVLP" -> LevelsP <$> (readImpl frgn :: F LevelsP)
+        "LVLE" -> LevelsE <$> (readImpl frgn :: F LevelsE)
         "LVLC" -> LevelsC <$> convertLevelsC <$> (readImpl frgn :: F { reached :: Int, levels :: Int, current :: Int, maxcurrent :: Int, date :: Maybe DateRec })
         other  -> fail $ ForeignError $ "unknown levels tag: " <> other
     where

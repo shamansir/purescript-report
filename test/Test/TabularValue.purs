@@ -26,14 +26,16 @@ import Report.Decorators.Task (TaskP(..))
 import Report.Decorators.Tags (RawTag)
 import Report.Decorators.Tags (Tags(..)) as Tags
 import Report.Decorators.Stats (defaultStats) as Stats
-import Report.Decorator (empty) as Decorators
+import Report.Decorator (Decorator(..)) as Dec
+import Report.Decorator (empty, fromArray', toArray) as Decorators
+import Report.Decorators.Progress (Progress(..), Levels(..))
 import Report.Impl.Subject (Subject(..), SubjectId(..)) as Impl
 import Report.Impl.Item (Item(..)) as Impl
 import Report.Convert.Types (printImportError)
 import Report.Convert.Generic (RR, RawReport, includeAll)
 import Report.Convert.Rep (toRep, fromRep) as Rep
 
-import Test.AtomicValue (samples, date) as AV
+import Test.AtomicValue (samples, date, decoratorSamples) as AV
 
 
 table :: Tabular.Tabular AtomicValue
@@ -144,8 +146,74 @@ tabularCameBack place results =
                 else Just $ "  " <> sample.key <> " " <> JSON.writeJSON sample.value <> "\n    came back as " <> result.key <> " " <> JSON.writeJSON result.value
 
 
+-- the decorators which take several lines in `.rep`, and the ones from `Test.AtomicValue`
+decoratorSamples :: Array Dec.Decorator
+decoratorSamples =
+    AV.decoratorSamples <>
+    [ Dec.SDescription "first line\nsecond line\n\nfourth line"
+    , Dec.SDescription ""
+    , Dec.SProgress $ AV $ PText "first line\nsecond line"
+    , Dec.SProgress $ AV $ Error "first line\nsecond line"
+    , Dec.SProgress $ LS $ LevelsI { reached : 20, levels : [ { maximum : 10, name : "first", date : Just $ rec 1 2 2024 }, { maximum : 30, name : "second", date : Nothing } ] }
+    , Dec.SProgress $ LS $ LevelsI { reached : 0, levels : [] }
+    , Dec.SProgress $ LS $ LevelsN { reached : 2.5, levels : [ { maximum : 1.5, name : "first", date : Nothing }, { maximum : 3.5, name : "second", date : Just $ rec 3 4 2025 } ] }
+    , Dec.SProgress $ LS $ LevelsO { reached : 1, levels : [ { mbMaximum : Just 5, name : "known", date : Nothing }, { mbMaximum : Nothing, name : "unknown", date : Just $ rec 5 6 2023 } ] }
+    , Dec.SProgress $ LS $ LevelsS { reached : 1, levels : [ { gives : "a sword", date : Nothing }, { gives : "a shield", date : Just $ rec 7 8 2022 } ] }
+    , Dec.SProgress $ LS $ LevelsP { levels : [ { name : "first", proc : TDone, date : Just $ rec 1 1 2021, endDate : Nothing }, { name : "second", proc : TTodo, date : Nothing, endDate : Nothing }, { name : "both dates", proc : TDone, date : Just $ rec 2 3 2021, endDate : Just $ rec 4 5 2022 }, { name : "only end", proc : TCanceled, date : Nothing, endDate : Just $ rec 6 7 2023 }, { name : "", proc : TDoing, date : Nothing, endDate : Nothing } ] }
+    ]
+    where
+        rec day mon year = { day, mon, year }
+
+
+-- every decorator sample is in its own item, so that the ones with the same key don't replace each other
+decoratorsReport :: RawReport
+decoratorsReport =
+    build
+        [ Impl.Subject
+            { id : Impl.SubjectId "subj"
+            , name : "Subject"
+            , stats : Stats.defaultStats
+            , tabular : Tabular.fromArray' []
+            , tags : []
+            }
+          /\
+            [ Group.mkg [ "group" ] "Group"
+              /\
+                mapWithIndex
+                    (\idx decorator -> Impl.Item
+                        { title : "Item " <> show idx
+                        , decorators : Decorators.fromArray' [ decorator ]
+                        , tags : Tags.Tags ([] :: Array RawTag)
+                        , tabular : Tabular.fromArray' []
+                        }
+                    )
+                    decoratorSamples
+            ]
+        ]
+
+
 spec :: Spec Unit
-spec =
+spec = do
+    describe "decorators" do
+        it "round-trip through REP" do
+            let repStr = Rep.toRep @RR @Impl.SubjectId @RawTag @RawTag includeAll decoratorsReport
+            case (Rep.fromRep @RR @Impl.SubjectId @RawTag @RawTag repStr :: _ RawReport) of
+                Left err -> fail $ "Parse failed: " <> printImportError err <> "\n" <> repStr
+                Right report ->
+                    let
+                        items = Array.concat $ Array.concat $ unfold report <#> \(_ /\ groupsWithItems) -> groupsWithItems <#> \(_ /\ theItems) -> theItems
+                        results = items <#> \(Impl.Item item) -> Decorators.toArray item.decorators <#> \(_ /\ decorator) -> decorator
+                        -- `Decorator` has no `Eq` instance, so the values are compared as JSON
+                        check sample result =
+                            if [ JSON.writeJSON sample ] == (JSON.writeJSON <$> result)
+                                then Nothing
+                                else Just $ "  " <> JSON.writeJSON sample <> "\n    came back as " <> String.joinWith ", " (JSON.writeJSON <$> result)
+                    in
+                        if Array.length results /= Array.length decoratorSamples
+                            then fail $ "Expected " <> show (Array.length decoratorSamples) <> " items, got " <> show (Array.length results) <> "\n" <> repStr
+                            else case Array.catMaybes $ Array.zipWith check decoratorSamples results of
+                                [] -> pure unit
+                                failures -> fail $ String.joinWith "\n" failures <> "\n" <> repStr
     describe "tabular values" do
         it "round-trip through JSON" do
             let

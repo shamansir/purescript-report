@@ -446,7 +446,7 @@ parseBooleanAtomic = String.toLower >>> case _ of
 decoratorFromRep :: Key -> NonEmptyArray String -> Maybe Decorator
 decoratorFromRep dk raw = case dk of
   KProgress pvTag -> SProgress      <$> progressFromRep (RE.tmfp $ P._vtagFrom pvTag) raw
-  KDescription    -> Just            $  SDescription fraw
+  KDescription    -> Just            $  SDescription $ String.joinWith "\n" $ NEA.toArray raw
   KEarnedAt       -> SEarnedAt      <$> parseDate fraw
   KRating         -> PRating        <$> parseRating fraw
   KTask           -> Just            $  PTask $ taskPFromString fraw
@@ -463,7 +463,7 @@ _atomicFromRep avTag raw = case avTag of
   AV.AVTUnknown      -> Just AV.Unknown
   AV.AVTPInt         -> AV.PInt    <$> Int.fromString fraw
   AV.AVTPNumber      -> AV.PNumber <$> Number.fromString fraw
-  AV.AVTPText        -> Just $ AV.PText fraw
+  AV.AVTPText        -> Just $ AV.PText $ String.joinWith "\n" $ NEA.toArray raw
   AV.AVTToComplete   -> Just $ AV.ToComplete { done: (fraw == "DONE") || (fraw == "1") }
   AV.AVTPercentI     -> AV.PercentI <$> Int.fromString    (stripPercent fraw)
   AV.AVTPercentN     -> AV.PercentN <$> Number.fromString (stripPercent fraw)
@@ -482,7 +482,7 @@ _atomicFromRep avTag raw = case avTag of
   AV.AVTPTask        -> Just $ AV.PTask $ taskPFromString fraw
 
   AV.AVTRelTime      -> parseRelTime fraw
-  AV.AVTError        -> Just $ AV.Error fraw
+  AV.AVTError        -> Just $ AV.Error $ String.joinWith "\n" $ NEA.toArray raw
 
   AV.AVTToGetIX       -> ints   >>= case _ of
                            [ got, doing, total ] -> Just $ AV.ToGetIX { got, doing, total }
@@ -608,13 +608,18 @@ _levelsFromRep pvTag raw = case pvTag of
       let levels = Array.catMaybes $ parseLevelS <$> NEA.tail raw
       pure $ P.LevelsS { reached, levels }
 
-    -- After the optional date: first token = task status, rest = name.
-    parseLevelP str = do
-      let (date /\ rest) = peelDate str
-      spIdx <- indexOfSpace rest
-      let taskStr = String.take spIdx rest
-          name    = String.drop (spIdx + 1) rest
-      pure { date: CT.dateToRec <$> date, proc: taskPFromString taskStr, name, endDate: Nothing }
+    -- After the optional date and the optional `-- <end date>`: first token = task status, rest = name.
+    parseLevelP str =
+      let (date /\ afterDate) = peelDate str
+          (endDate /\ rest) = case String.stripPrefix (String.Pattern "-- ") afterDate of
+            Just afterDash -> case peelDate afterDash of
+              Just end /\ afterEnd -> Just end /\ afterEnd
+              Nothing /\ _ -> Nothing /\ afterDate
+            Nothing -> Nothing /\ afterDate
+          (taskStr /\ name) = case indexOfSpace rest of
+            Just spIdx -> String.take spIdx rest /\ String.drop (spIdx + 1) rest
+            Nothing -> rest /\ ""
+      in Just { date: CT.dateToRec <$> date, proc: taskPFromString taskStr, name, endDate: CT.dateToRec <$> endDate }
     parseLevelsP _ =
       let levels = Array.catMaybes $ parseLevelP <$> NEA.tail raw
       in Just $ P.LevelsP { levels }

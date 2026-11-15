@@ -105,7 +105,7 @@ toRep inclRule =
 
         decoratorLines :: TriMarker /\ NonEmptyArray (Doc Unit) -> Doc Unit
         decoratorLines (tMarker /\ valueLines) =
-            markSym decKW <> markTri tMarker <> (joinWith (D.break <> markSym decKW <> markTri tMarker) $ NEA.toArray valueLines)
+            _markedLines decKW tMarker valueLines
 
         tagsBlock :: Array (Doc Unit) -> Doc Unit
         tagsBlock [] = mempty
@@ -243,9 +243,18 @@ _logbookEntryDoc { name, task, start, end } =
 
 
 _tabularValueLine :: TriMarker -> NonEmptyArray (Doc Unit) -> Doc Unit
-_tabularValueLine marker valueLines =
-    markSym tavKW <> markTri marker <> NEA.head valueLines
+_tabularValueLine = _markedLines tavKW
+
+
+-- | `<kw> MRK. <first line>`, the lines after the first one are `>>> <line>`
+_markedLines :: SymMarker -> TriMarker -> NonEmptyArray (Doc Unit) -> Doc Unit
+_markedLines kw marker valueLines =
+    markSym kw <> markTri marker <> NEA.head valueLines
     <> fold ((\line -> D.break <> markSym contKW <> line) <$> NEA.tail valueLines)
+
+
+_textLines :: String -> NonEmptyArray (Doc Unit)
+_textLines = map D.text <<< fromMaybe (pure "") <<< NEA.fromArray <<< String.split (String.Pattern "\n")
 
 
 type TabularRenderRec =
@@ -317,7 +326,7 @@ _atomicDocLines = case _ of
     Unknown -> tmfp (P.PTAV AVTUnknown) /\ pure (D.text ".")
     PInt i -> tmfp (P.PTAV AVTPInt) /\ pure (D.text $ show i)
     PNumber n -> tmfp (P.PTAV AVTPNumber) /\ pure (D.text $ show n)
-    PText text -> tmfp (P.PTAV AVTPText) /\ pure (D.text text)
+    PText text -> tmfp (P.PTAV AVTPText) /\ _textLines text
     ToComplete { done } -> tmfp (P.PTAV AVTToComplete) /\ pure (D.text $ if done then "DONE" else "TODO")
     PercentI i -> tmfp (P.PTAV AVTPercentI) /\ pure (D.text $ show i)
     PercentN n -> tmfp (P.PTAV AVTPercentN) /\ pure (D.text $ show n)
@@ -399,7 +408,7 @@ _atomicDocLines = case _ of
     PPriority priority ->
         tmfp (P.PTAV AVTPPriority) /\ pure (D.text $ Priority.priorityChar priority)
     Error err ->
-        tmfp (P.PTAV AVTError) /\ pure (D.text err)
+        tmfp (P.PTAV AVTError) /\ _textLines err
     where
         orgDateTime sdate timeRec = (orgDate $ CT.dateToRec sdate) <> D.text "@" <> orgTime timeRec
         rawTagStr (RawTag { id, content }) =
@@ -412,29 +421,29 @@ _levelsDocLines = case _ of
         tmfp P.PTLevelsI /\
         let
             levelStr { date, maximum, name } =
-                D.text ">>>" <> D.space <> mbDateStr date <> D.text (show maximum) <> D.space <> D.text name
-        in pure $ D.text (show reached) <> D.break <> (joinWith D.break $ levelStr <$> levels)
+                mbDateStr date <> D.text (show maximum) <> D.space <> D.text name
+        in NEA.cons' (D.text $ show reached) $ levelStr <$> levels
     LevelsN { reached, levels } ->
         tmfp P.PTLevelsN /\
         let
             levelStr { date, maximum, name } =
-                D.text ">>>" <> D.space <> mbDateStr date <> D.text (show maximum) <> D.space <> D.text name
-        in pure $ D.text (show reached) <> D.break <> (joinWith D.break $ levelStr <$> levels)
+                mbDateStr date <> D.text (show maximum) <> D.space <> D.text name
+        in NEA.cons' (D.text $ show reached) $ levelStr <$> levels
     LevelsS { reached, levels } ->
         tmfp P.PTLevelsS /\
         let
             levelStr { gives, date } =
-                D.text ">>>" <> D.space <> mbDateStr date <> D.text gives
-        in pure $ D.text (show reached) <> D.break <> (joinWith D.break $ levelStr <$> levels)
+                mbDateStr date <> D.text gives
+        in NEA.cons' (D.text $ show reached) $ levelStr <$> levels
     LevelsE levelsE ->
         tmfp P.PTLevelsE /\
         pure (D.text $ show levelsE.reached <> " " <> show levelsE.total)
     LevelsP { levels } ->
         tmfp P.PTLevelsP /\
         let
-            levelStr { name, proc, date } =
-                D.text ">>>" <> D.space <> mbDateStr date <> (D.text $ Task.taskPToString proc) <> D.space <> D.text name
-        in pure $ D.text (show $ Array.length levels) <> D.break <> (joinWith D.break $ levelStr <$> levels)
+            levelStr { name, proc, date, endDate } =
+                mbDateStr date <> mbEndDateStr endDate <> (D.text $ Task.taskPToString proc) <> D.space <> D.text name
+        in NEA.cons' (D.text $ show $ Array.length levels) $ levelStr <$> levels
     LevelsC cRec ->
         tmfp P.PTLevelsC /\ (
         pure $ D.text (show cRec.levelReached) <> D.space
@@ -455,11 +464,13 @@ _levelsDocLines = case _ of
         tmfp P.PTLevelsO /\
         let
             levelStr { date, mbMaximum, name } =
-                D.text ">>>" <> D.space <> mbDateStr date <> mbIntStr mbMaximum <> D.text name
-        in pure $ D.text (show reached) <> D.break <> (joinWith D.break $ levelStr <$> levels)
+                mbDateStr date <> mbIntStr mbMaximum <> D.text name
+        in NEA.cons' (D.text $ show reached) $ levelStr <$> levels
     where
         mbDateStr :: Maybe CT.SDateRec -> Doc Unit
         mbDateStr = maybeSpaced orgDate
+        mbEndDateStr :: Maybe CT.SDateRec -> Doc Unit
+        mbEndDateStr = maybeSpaced \date -> D.text "--" <> D.space <> orgDate date
         mbIntStr :: Maybe Int -> Doc Unit
         mbIntStr = mbShowableStr
         mbShowableStr :: forall x. Show x => Maybe x -> Doc Unit
@@ -480,7 +491,7 @@ _decoratorDocLines :: D.Decorator -> TriMarker /\ NonEmptyArray (Doc Unit)
 _decoratorDocLines =
     case _ of
         D.PRating rating ->
-            tmf D.KRating /\ (pure $ D.text $ show $ Rating.toNumber rating)
+            tmf D.KRating /\ (pure $ D.text $ show (Rating.toNumber rating) <> " " <> show (Rating.maxValue rating))
         D.PPriority priority ->
             tmf D.KPriority /\ (pure $ D.text $ Priority.priorityChar priority)
         D.PTask task ->
@@ -490,7 +501,7 @@ _decoratorDocLines =
         D.SEarnedAt ea ->
             tmf D.KEarnedAt /\ (pure $ orgDate $ CT.dateToRec ea)
         D.SDescription desc ->
-            tmf D.KDescription /\ (pure $ D.text desc)
+            tmf D.KDescription /\ _textLines desc
         D.SReference path ->
             tmf D.KReference /\ (pure $ convertPath path)
         D.SJoinReference path ->
@@ -503,7 +514,7 @@ _tabValKeyOf = TV.typeKeyOf
 
 _tabularDocLines :: AtomicValue -> NonEmptyArray (Doc Unit)
 _tabularDocLines = case _ of
-    AV.PText text  -> map D.text $ fromMaybe (pure "") $ NEA.fromArray $ String.split (String.Pattern "\n") text
+    AV.PText text  -> _textLines text
     AV.PInt i        -> pure $ D.text $ show i
     AV.PNumber n     -> pure $ D.text $ show n
     AV.PID id        -> pure $ D.text $ show id
