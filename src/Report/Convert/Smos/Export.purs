@@ -8,6 +8,8 @@ import Control.Monad.Except (runExcept)
 import Data.Maybe (Maybe(..), fromMaybe, maybe, isNothing)
 import Data.Either (either)
 import Data.Tuple (Tuple(..))
+import Data.Tuple (snd) as Tuple
+import Data.Tuple.Nested ((/\), type (/\))
 import Data.String (joinWith) as String
 import Data.Array as Array
 import Data.Array ((:))
@@ -25,7 +27,8 @@ import Report.Core as CT
 import Report.Group (Group(..))
 import Report.GroupPath as GroupPath
 import Report.Convert.Types
-import Report.Convert.Generic (class ToExport, toExport, IncludeRule) as Report
+import Report.Convert.Generic (class ToExport, IncludeRule, ExportHooks, SubjectWithOrigins, toExportWithOrigins, noHooks, nestByPath) as Report
+import Report.Convert.Smos.Types (SmosEntry(..), SmosLogbookEntry(..), SmosStateEntry(..))
 import Report.Chain as Chain
 import Report.Convert.Text.Decorators.Tags as CT
 
@@ -40,7 +43,8 @@ import Report.Decorators.Tabular.Logbook (LogbookEntry, entries) as Logbook
 import Report.Tabular (items, Item(..)) as Tabular
 import Report.Convert.Org.Tabular (atomicPropertyLines, tabularPropertyName) as OrgTabular
 
-import Dodo as D
+import Yoga.Tree (Tree)
+import Yoga.Tree.Extended (node, leaf, break) as Tree
 
 import Data.YAML.Foreign.Encode (YValue, class ToYAML, toYAML, printYAML, object)
 
@@ -55,139 +59,117 @@ yv :: YValue -> YValue
 yv = identity
 
 
+type SmosHooks subj group item = Report.ExportHooks subj group item (Array (Tree SmosEntry)) (Tree SmosEntry) SmosEntry
+
+
 toSmos
     :: forall @x @subj_id @subj_tag @item_tag subj group item
      . Report.ToExport subj_id subj_tag item_tag subj group item x
     => Report.IncludeRule subj_id
     -> Report subj group item
     -> String
-toSmos inclRule =
-    Report.toExport @x @subj_id @subj_tag @item_tag inclRule
-        >>> unwrap
-        >>> _.subjects
-        >>> map (unwrap >>> subjectToDoc)
+toSmos =
+    toSmosWith @x @subj_id @subj_tag @item_tag Report.noHooks
+
+
+{-| Every group is a tree of entries and every item is an entry, the subject is the forest of the file;
+    the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
+    the hooks of the nested groups and of the items are called before the hook of their group. |-}
+toSmosWith
+    :: forall @x @subj_id @subj_tag @item_tag subj group item
+     . Report.ToExport subj_id subj_tag item_tag subj group item x
+    => SmosHooks subj group item
+    -> Report.IncludeRule subj_id
+    -> Report subj group item
+    -> String
+toSmosWith hooks inclRule =
+    Report.toExportWithOrigins @x @subj_id @subj_tag @item_tag inclRule
+        >>> map (subjectForest >>> printSmosForest)
         >>> String.joinWith "\n---\n"
     where
-        subjectToDoc
-            :: { subject :: Subject, groups :: Array { group :: Group, items :: Array ItemRec } }
-            -> String
-        subjectToDoc { subject, groups } =
-            let forest = buildForest [] groups
-                doc = object
-                    [ Tuple "version" (toYAML (2 :: Int))
-                    , Tuple "value"   (toYAML $ AsYaml <$> forest)
-                    ]
-            in printYAML (AsYaml doc)
+        subjectForest :: Report.SubjectWithOrigins subj group item -> Array (Tree SmosEntry)
+        subjectForest { subject : subj /\ _, groups } =
+            hooks.subject subj
+                $ groupTree
+                <$> Report.nestByPath (_.group >>> Tuple.snd >>> unwrap >>> _.path >>> GroupPath.pathToArray) groups
 
-        buildForest :: Array String -> Array { group :: Group, items :: Array ItemRec } -> Array YValue
-        buildForest parentPath pairs =
-            pairs
-                # Array.filter (isDirectChild parentPath)
-                <#> \{ group: grp, items } ->
-                    let Group grpRec = grp
-                        myPath    = GroupPath.pathToArray grpRec.path
-                        entryYV   = groupEntryYV grp
-                        itemTrees = itemTreeYV <$> items
-                        subTrees  = buildForest myPath pairs
-                        forestArr = itemTrees <> subTrees
-                    in treeYV entryYV forestArr
+        groupTree :: Tree { group :: group /\ Group, items :: Array (item /\ ItemRec) } -> Tree SmosEntry
+        groupTree =
+            Tree.break \{ group : grp /\ group, items } subgroups ->
+                hooks.group grp
+                    $ Tree.node (groupEntry group)
+                    $  ((\(item /\ itemRec) -> Tree.leaf $ hooks.item item $ itemEntry itemRec) <$> items)
+                    <> (groupTree <$> subgroups)
 
-        isDirectChild :: Array String -> { group :: Group | _ } -> Boolean
-        isDirectChild parentPath { group: Group grpRec } =
-            let p = GroupPath.pathToArray grpRec.path
-            in Array.length p == Array.length parentPath + 1
-            && Array.take (Array.length parentPath) p == parentPath
-
-        treeYV :: YValue -> Array YValue -> YValue
-        treeYV entry [] = object [ Tuple "entry" entry ]
-        treeYV entry forest =
-            object [ Tuple "entry" entry, Tuple "forest" (toYAML $ AsYaml <$> forest) ]
-
-        groupEntryYV :: Group -> YValue
-        groupEntryYV (Group grpRec) =
-            let tabulars     = tabularRec <$> Tabular.items grpRec.tabular
-                stateHistory = tabularStateHistory tabulars
-                timestamps   = tabularTimestamps   tabulars
-                logbookArr   = tabularLogbook      tabulars
+        groupEntry :: Group -> SmosEntry
+        groupEntry (Group grpRec) =
+            let tabulars = tabularRec <$> Tabular.items grpRec.tabular
                 -- the values which were not written as timestamps
-                properties   = Array.mapMaybe tabularToProperty $ Array.filter (tabularToTimestamp >>> isNothing) tabulars
-                pairs = Array.catMaybes
-                    [ Just $ Tuple "header"     (toYAML grpRec.title)
-                    , Just $ Tuple "properties" $ object $ Tuple "path" (toYAML $ GroupPath.encode grpRec.path) : properties
-                    , if Array.null logbookArr then Nothing
-                      else Just $ Tuple "logbook" (toYAML $ AsYaml <$> logbookArr)
-                    , if Array.null stateHistory then Nothing
-                      else Just $ Tuple "state-history" (toYAML $ AsYaml <$> stateHistory)
-                    , if Object.isEmpty timestamps then Nothing
-                      else Just $ Tuple "timestamps" (toYAML $ (Map.fromFoldable :: Array _ -> Map String String) $ Object.toUnfoldable timestamps)
-                    ]
-            in object pairs
+                properties = Array.mapMaybe tabularToProperty $ Array.filter (tabularToTimestamp >>> isNothing) tabulars
+            in SmosEntry
+                { header       : grpRec.title
+                , contents     : Nothing
+                , timestamps   : nonEmptyObject $ tabularTimestamps tabulars
+                , properties   : Just $ Object.fromFoldable $ Tuple "path" (GroupPath.encode grpRec.path) : properties
+                , stateHistory : nonEmpty $ tabularStateHistory tabulars
+                , tags         : Nothing
+                , logbook      : nonEmpty $ tabularLogbook tabulars
+                }
 
         tabularRec :: Tabular.Item TV.TabularValue -> TabularRec
         tabularRec (Tabular.Item { key, label, value }) = { tkey : key, tlabel : label, value }
 
         -- | only the atomic values are written to properties, with the same names and values as in `.org`,
         -- | but only the first line of the multi-line ones, see `Report.Convert.Org.Tabular`
-        tabularToProperty :: TabularRec -> Maybe (Tuple String YValue)
+        tabularToProperty :: TabularRec -> Maybe (Tuple String String)
         tabularToProperty { tkey, value } = case value of
             TV.TVAtomic aval ->
-                Just $ Tuple (OrgTabular.tabularPropertyName tkey) (toYAML $ NEA.head $ OrgTabular.atomicPropertyLines aval)
+                Just $ Tuple (OrgTabular.tabularPropertyName tkey) (NEA.head $ OrgTabular.atomicPropertyLines aval)
             _ -> Nothing
 
-        itemTreeYV :: ItemRec -> YValue
-        itemTreeYV itemRec =
-            object [ Tuple "entry" (itemEntryYV itemRec) ]
-
-        itemEntryYV :: ItemRec -> YValue
-        itemEntryYV itemRec =
-            let stateHistory  = itemStateHistory itemRec
-                timestamps    = tabularTimestamps itemRec.tabulars
-                logbookArr    = tabularLogbook    itemRec.tabulars
-                rawTags       = unwrap itemRec.tags
-                tagStrs       = (Chain.toString <<< CT.loadRawId) <$> rawTags
+        itemEntry :: ItemRec -> SmosEntry
+        itemEntry itemRec =
+            let tagStrs       = (Chain.toString <<< CT.loadRawId) <$> unwrap itemRec.tags
                 mbDescription = findDecorator @D.Decorator itemRec.decorators "DESC"
-                pairs = Array.catMaybes
-                    [ Just $ Tuple "header" (toYAML itemRec.title)
-                    , case mbDescription of
-                        Just (D.SDescription desc) -> Just $ Tuple "contents" (toYAML desc)
-                        _                          -> Nothing
-                    , if Array.null logbookArr then Nothing
-                      else Just $ Tuple "logbook" (toYAML $ AsYaml <$> logbookArr)
-                    , if Array.null stateHistory then Nothing
-                      else Just $ Tuple "state-history" (toYAML $ AsYaml <$> stateHistory)
-                    , if Object.isEmpty timestamps then Nothing
-                      else Just $ Tuple "timestamps" (toYAML $ (Map.fromFoldable :: Array _ -> Map String String) $ Object.toUnfoldable timestamps)
-                    , if Array.null tagStrs then Nothing
-                      else Just $ Tuple "tags" (toYAML tagStrs)
-                    ]
-            in object pairs
+            in SmosEntry
+                { header       : itemRec.title
+                , contents     : case mbDescription of
+                    Just (D.SDescription desc) -> Just desc
+                    _                          -> Nothing
+                , timestamps   : nonEmptyObject $ tabularTimestamps itemRec.tabulars
+                , properties   : Nothing
+                , stateHistory : nonEmpty $ itemStateHistory itemRec
+                , tags         : nonEmpty tagStrs
+                , logbook      : nonEmpty $ tabularLogbook itemRec.tabulars
+                }
 
-        tabularLogbook :: Array TabularRec -> Array YValue
+        nonEmpty :: forall a. Array a -> Maybe (Array a)
+        nonEmpty arr = if Array.null arr then Nothing else Just arr
+
+        nonEmptyObject :: forall a. Object.Object a -> Maybe (Object.Object a)
+        nonEmptyObject obj = if Object.isEmpty obj then Nothing else Just obj
+
+        tabularLogbook :: Array TabularRec -> Array SmosLogbookEntry
         tabularLogbook tabulars =
             case Array.find (\{ tkey } -> tkey == "logbook") tabulars of
                 Just { value: TV.TVLogbook logbook } ->
-                    logbookEntryYV <$> Logbook.entries logbook
+                    logbookEntry <$> Logbook.entries logbook
                 _ -> []
 
-        logbookEntryYV :: Logbook.LogbookEntry -> YValue
-        logbookEntryYV { start, end } =
-            let startStr = maybe "1970-01-01 00:00:00.000" (smosTime <<< CT.dateFromRec) start
-            in case end of
-                Just ed ->
-                    object
-                        [ Tuple "end"   (toYAML $ smosTime $ CT.dateFromRec ed)
-                        , Tuple "start" (toYAML startStr)
-                        ]
-                Nothing ->
-                    object [ Tuple "start" (toYAML startStr) ]
+        logbookEntry :: Logbook.LogbookEntry -> SmosLogbookEntry
+        logbookEntry { start, end } =
+            SmosLogbookEntry
+                { start : maybe "1970-01-01 00:00:00.000" (smosTime <<< CT.dateFromRec) start
+                , end   : smosTime <<< CT.dateFromRec <$> end
+                }
 
-        tabularStateHistory :: Array TabularRec -> Array YValue
+        tabularStateHistory :: Array TabularRec -> Array SmosStateEntry
         tabularStateHistory tabulars =
             case Array.find (\{ tkey } -> tkey == "state-history") tabulars of
-                Just { value: TV.TVLogbook logbook } -> stateEntryYV <$> Logbook.entries logbook
+                Just { value: TV.TVLogbook logbook } -> stateEntry <$> Logbook.entries logbook
                 _ -> []
 
-        itemStateHistory :: ItemRec -> Array YValue
+        itemStateHistory :: ItemRec -> Array SmosStateEntry
         itemStateHistory itemRec =
             let fromTabular = tabularStateHistory itemRec.tabulars
             in if not (Array.null fromTabular) then fromTabular
@@ -214,20 +196,15 @@ toSmos inclRule =
                            _                -> mbProgTaskP
                    in case mbTaskP of
                        Just taskP ->
-                           [ object
-                               [ Tuple "state" (toYAML $ taskToSmosState taskP)
-                               , Tuple "time"  (toYAML timeStr)
-                               ]
-                           ]
+                           [ SmosStateEntry { state : Just $ taskToSmosState taskP, time : timeStr } ]
                        Nothing -> []
 
-        stateEntryYV :: Logbook.LogbookEntry -> YValue
-        stateEntryYV { task, start } =
-            let timeStr = maybe "1970-01-01 00:00:00.000" (smosTime <<< CT.dateFromRec) start
-            in object
-                [ Tuple "state" (toYAML $ taskToSmosState task)
-                , Tuple "time"  (toYAML timeStr)
-                ]
+        stateEntry :: Logbook.LogbookEntry -> SmosStateEntry
+        stateEntry { task, start } =
+            SmosStateEntry
+                { state : Just $ taskToSmosState task
+                , time  : maybe "1970-01-01 00:00:00.000" (smosTime <<< CT.dateFromRec) start
+                }
 
         tabularTimestamps :: Array TabularRec -> Object.Object String
         tabularTimestamps tabulars =
@@ -258,6 +235,47 @@ toSmos inclRule =
                 k <- smosKey
                 v <- mbValStr
                 pure $ Tuple k v
+
+
+printSmosForest :: Array (Tree SmosEntry) -> String
+printSmosForest forest =
+    printYAML $ AsYaml $ object
+        [ Tuple "version" (toYAML (2 :: Int))
+        , Tuple "value"   (toYAML $ AsYaml <$> smosTreeYV <$> forest)
+        ]
+
+
+smosTreeYV :: Tree SmosEntry -> YValue
+smosTreeYV =
+    Tree.break \entry -> case _ of
+        [] -> object [ Tuple "entry" (smosEntryYV entry) ]
+        forest -> object [ Tuple "entry" (smosEntryYV entry), Tuple "forest" (toYAML $ AsYaml <$> smosTreeYV <$> forest) ]
+
+
+smosEntryYV :: SmosEntry -> YValue
+smosEntryYV (SmosEntry entry) =
+    object $ Array.catMaybes
+        [ Just $ Tuple "header" (toYAML entry.header)
+        , entry.contents     <#> \contents -> Tuple "contents" (toYAML contents)
+        , entry.logbook      <#> \logbook -> Tuple "logbook" (toYAML $ AsYaml <$> logbookEntryYV <$> logbook)
+        , entry.stateHistory <#> \history -> Tuple "state-history" (toYAML $ AsYaml <$> stateEntryYV <$> history)
+        , entry.timestamps   <#> \timestamps -> Tuple "timestamps" (toYAML $ objectToMap timestamps)
+        , entry.tags         <#> \tags -> Tuple "tags" (toYAML tags)
+        , entry.properties   <#> \properties -> Tuple "properties" (toYAML $ objectToMap properties)
+        ]
+    where
+        objectToMap :: Object.Object String -> Map String String
+        objectToMap = Map.fromFoldable <<< (Object.toUnfoldable :: _ -> Array _)
+        logbookEntryYV (SmosLogbookEntry { start, end }) =
+            object $ Array.catMaybes
+                [ end <#> \endStr -> Tuple "end" (toYAML endStr)
+                , Just $ Tuple "start" (toYAML start)
+                ]
+        stateEntryYV (SmosStateEntry { state, time }) =
+            object $ Array.catMaybes
+                [ state <#> \stateStr -> Tuple "state" (toYAML stateStr)
+                , Just $ Tuple "time" (toYAML time)
+                ]
 
 
 findDecorator :: forall @t. ReadForeign t => Array DecoratorRec -> String -> Maybe t

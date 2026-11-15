@@ -1,4 +1,7 @@
-module Report.Convert.Org where
+module Report.Convert.Org
+    ( toOrg, toOrgWith, fromOrg
+    , module Exports
+    ) where
 
 import Yoga.JSON (class ReadForeign)
 
@@ -8,6 +11,9 @@ import Report.Convert.Types (ImportError)
 import Data.Either (Either)
 
 import Report.Convert.Org.Export as Export
+import Report.Convert.Org.Export (OrgHooks) as Exports
+import Report.Convert.Org.Node (OrgNode(..), OrgNodeRec, orgNode, setProperties, addProperties, addBody) as Exports
+import Report.Convert.Generic (ExportHooks, noHooks) as Exports
 import Report.Convert.Org.Import as Import
 
 
@@ -19,6 +25,18 @@ toOrg
     -> String
 toOrg inclRule =
     Export.toOrg @x @subj_id @subj_tag @item_tag inclRule
+
+
+-- | See `Report.Convert.Org.Export.toOrgWith`
+toOrgWith
+    :: forall @x @subj_id @subj_tag @item_tag subj group item
+     . Report.ToExport subj_id subj_tag item_tag subj group item x
+    => Export.OrgHooks subj group item
+    -> Report.IncludeRule subj_id
+    -> Report subj group item
+    -> String
+toOrgWith hooks inclRule =
+    Export.toOrgWith @x @subj_id @subj_tag @item_tag hooks inclRule
 
 
 fromOrg

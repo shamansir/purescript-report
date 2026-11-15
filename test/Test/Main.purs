@@ -24,6 +24,7 @@ import Test.Export.Smos as Smos
 import Test.Export.Org as Org
 import Test.AtomicValue as AtomicValue
 import Test.TabularValue as TabularValue
+import Test.ExportHooks as ExportHooks
 
 
 main :: Effect Unit
@@ -44,4 +45,5 @@ main = do
         Org.spec
         AtomicValue.spec
         TabularValue.spec
+        ExportHooks.spec
         -- MusicApi.spec

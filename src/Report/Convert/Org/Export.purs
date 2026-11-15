@@ -5,10 +5,10 @@ import Prelude
 import Foreign (Foreign, F)
 import Control.Monad.Except (runExcept)
 
-import Data.Maybe (Maybe(..), maybe)
+import Data.Maybe (Maybe(..), maybe, isNothing)
 import Data.Either (either)
 import Data.Tuple.Nested ((/\), type (/\))
-import Data.Tuple (uncurry) as Tuple
+import Data.Tuple (uncurry, snd) as Tuple
 import Data.String (joinWith, replaceAll, Pattern(..), Replacement(..)) as String
 import Data.Map (toUnfoldable) as Map
 import Data.Newtype (unwrap)
@@ -28,7 +28,7 @@ import Report.Chain as MbW
 import Report.Class (class IsGroup, class IsItem, class IsSubject, class IsTag, tagContent)
 import Report.Convert.Keyed (class EncodableKey, decodeKey)
 import Report.Convert.Types
-import Report.Convert.Generic (class ToExport, toExport, IncludeRule) as Report
+import Report.Convert.Generic (class ToExport, IncludeRule, ExportHooks, SubjectWithOrigins, toExportWithOrigins, noHooks, nestByPath) as Report
 import Report.Convert.Text.Decorators.Tags as CT
 
 import Report.Decorator (Key(..), Decorator(..), keyOf) as D
@@ -50,9 +50,17 @@ import Report.Decorators.Tabular.TabularValue as TV
 
 import Report.Convert.Dhall.Export as DH
 import Report.Convert.Org.Tabular (tabularProperties) as OrgTabular
+import Report.Convert.Org.Node (OrgNode(..))
+import Report.Convert.Org.Node (orgNode, setProperties, printOrg) as Node
+
+import Yoga.Tree (Tree)
+import Yoga.Tree.Extended (node, leaf, break) as Tree
 
 import Dodo
 import Dodo as D
+
+
+type OrgHooks subj group item = Report.ExportHooks subj group item (Tree OrgNode) (Tree OrgNode) OrgNode
 
 
 toOrg
@@ -61,101 +69,95 @@ toOrg
     => Report.IncludeRule subj_id
     -> Report subj group item
     -> String
-toOrg inclRule =
-    Report.toExport @x @subj_id @subj_tag @item_tag inclRule
-        >>> unwrap
-        >>> _.subjects
-        >>> map (unwrap >>> convertSubject)
-        >>> D.lines
-        >>> D.print D.plainText D.fourSpaces
-        -- >>> Array.intersperse (pure "\n\n\n")
-        -- >>> Array.concat
-        -- >>> String.joinWith "\n"
+toOrg =
+    toOrgWith @x @subj_id @subj_tag @item_tag Report.noHooks
+
+
+{-| Every subject and group is a tree of headings and every item is a heading, see `Report.Convert.Org.Node`,
+    the hooks receive them as they were converted and return what is actually written. The groups are nested by their paths,
+    the hooks of the nested groups and of the items are called before the hook of their group. |-}
+toOrgWith
+    :: forall @x @subj_id @subj_tag @item_tag subj group item
+     . Report.ToExport subj_id subj_tag item_tag subj group item x
+    => OrgHooks subj group item
+    -> Report.IncludeRule subj_id
+    -> Report subj group item
+    -> String
+toOrgWith hooks inclRule =
+    Report.toExportWithOrigins @x @subj_id @subj_tag @item_tag inclRule
+        >>> map subjectTree
+        >>> Node.printOrg
     where
         mbTrackedAt tabular = Array.find (_.tkey >>> (_ == "trackedAt")) tabular <#> _.value >>= case _ of
             TV.TVAtomic (AV.OnDate sdate) -> Just $ CT.dateToRec sdate
-            TV.TVAtomic ((OnDate sdate)) -> Just $ CT.dateToRec sdate
             _ -> Nothing
-        -- mbPlaytime tabular = Tabular.findV "playtime" tabular >>= case _ of
-        --     AV.OnTime timeRec -> Just timeRec
-        --     _ -> Nothing
 
-        convertSubject :: { subject :: Subject, groups :: Array { group :: Group, items :: Array ItemRec } } -> Doc Unit
-        convertSubject { subject, groups } =
+        docStr :: Doc Unit -> String
+        docStr = D.print D.plainText D.fourSpaces
+
+        subjectTree :: Report.SubjectWithOrigins subj group item -> Tree OrgNode
+        subjectTree { subject : subj /\ subject, groups } =
+            hooks.subject subj
+                $ Tree.node (subjectNode subject)
+                $ groupTree
+                <$> Report.nestByPath (_.group >>> Tuple.snd >>> unwrap >>> _.path >>> GroupPath.pathToArray)
+                    (mapWithIndex (\index { group, items } -> { index, group, items }) groups)
+
+        groupTree :: Tree { index :: Int, group :: group /\ Group, items :: Array (item /\ ItemRec) } -> Tree OrgNode
+        groupTree =
+            Tree.break \{ index, group : grp /\ group, items } subgroups ->
+                hooks.group grp
+                    $ Tree.node (groupNode index group)
+                    $  ((\(item /\ itemRec) -> Tree.leaf $ hooks.item item $ itemNode itemRec) <$> items)
+                    <> (groupTree <$> subgroups)
+
+        subjectNode :: Subject -> OrgNode
+        subjectNode subject =
             let subjectRec = unwrap subject in
-            D.text "* " <> D.text subjectRec.name
-            <> D.break <> propertiesBlock
-                (Array.catMaybes
-                    [ Just $ "Id" /\ D.text (unwrap subjectRec.id)
-                    , Just $ "Platform" /\ D.text "FOFO"
-                    , Just $ "Playtime" /\ D.text "FOFO"
-                    , mbTrackedAt subjectRec.tabulars <#> \dateRec -> "TrackedAt" /\ orgDate dateRec
-                    ]
-                )
-            <> D.break <> joinWith D.break (mapWithIndex convertGroup groups)
+            Node.orgNode subjectRec.name
+                # Node.setProperties
+                    (Array.catMaybes
+                        [ Just $ "Id" /\ unwrap subjectRec.id
+                        , Just $ "Platform" /\ "FOFO"
+                        , Just $ "Playtime" /\ "FOFO"
+                        , mbTrackedAt subjectRec.tabulars <#> \dateRec -> "TrackedAt" /\ docStr (orgDate dateRec)
+                        ]
+                    )
 
-        propertiesBlock :: Array (String /\ Doc Unit) -> Doc Unit
-        propertiesBlock [] = mempty
-        propertiesBlock fields =
-            D.text ":PROPERTIES:" <> D.break
-            <> (joinWith D.break $ propertyLine <$> fields)
-            <> D.break <> D.text ":END:"
+        groupNode :: Int -> Group -> OrgNode
+        groupNode index group =
+            let groupRec = unwrap group in
+            Node.orgNode groupRec.title
+                # Node.setProperties
+                    (  [ "Path" /\ docStr (orgPath groupRec.path)
+                       , "Index" /\ show index
+                       ]
+                    <> (map docStr <$> _tabularProperties groupRec.tabular)
+                    )
 
-        propertyLine :: (String /\ Doc Unit) -> Doc Unit
-        propertyLine (name /\ value) = D.text ":" <> D.text name <> D.text ": " <> value
-
-        makeHeading :: Int -> Doc Unit
-        makeHeading level =
-            D.text (String.joinWith "" (Array.replicate level "*"))
-
-        convertGroup :: Int -> { group :: Group, items :: Array ItemRec } -> Doc Unit
-        convertGroup index { group, items } =
+        itemNode :: ItemRec -> OrgNode
+        itemNode itemRec =
             let
-                groupRec = unwrap group
-                groupHeadingPrefix = makeHeading $ GroupPath.howDeep groupRec.path + 1
-            in
-            groupHeadingPrefix <+> D.text groupRec.title
-            <> D.break <> propertiesBlock
-                (  [ "Path" /\ orgPath groupRec.path
-                   , "Index" /\ D.text (show index)
-                   ]
-                <> _tabularProperties groupRec.tabular
-                )
-            <> D.break
-            <> (joinWith D.break $ convertItem groupRec.path <$> items)
-
-        convertItem :: GroupPath -> ItemRec -> Doc Unit
-        convertItem grpPath itemRec =
-            let
-                itemHeadingPrefix = makeHeading $ GroupPath.howDeep grpPath + 2
-                decoratorsPrefixes   = Array.catMaybes $ convertDecoratorToPrefix   <$> itemRec.decorators
-                decoratorsSuffixes   = Array.catMaybes $ convertDecoratorToSuffix   <$> itemRec.decorators
-                decoratorsProperties = Array.concat    $ convertDecoratorToProperty <$> itemRec.decorators
-                mbTagsSuffix         = convertTagsToSuffix $ unwrap itemRec.tags
+                decoratorsProperties = Array.concat $ convertDecoratorToProperty <$> itemRec.decorators
                 mbTagsProperty       = convertTagsToProperty $ unwrap itemRec.tags
-                titleProperty = ("Title" /\ D.text itemRec.title)
-                decoratorsPrefixesDoc =
-                    case decoratorsPrefixes of
-                        [] -> mempty
-                        prefixes -> joinWith D.space prefixes <> D.space
-                decoratorsSuffixesDoc =
-                    case decoratorsSuffixes of
-                        [] -> mempty
-                        suffixes -> D.space <> joinWith D.space suffixes
-                propertiesBlockDoc =
-                    case decoratorsProperties of
-                        [] -> case mbTagsProperty of
-                            Just tagsProp -> D.break <> propertiesBlock ( titleProperty : pure tagsProp )
-                            Nothing -> mempty
-                        props -> case mbTagsProperty of
-                            Just tagsProp -> D.break <> propertiesBlock ( titleProperty : tagsProp : props )
-                            Nothing -> D.break <> propertiesBlock ( titleProperty : props )
+                titleProperty        = "Title" /\ D.text itemRec.title
+                properties =
+                    -- the title is written only when there are other properties
+                    if Array.null decoratorsProperties && isNothing mbTagsProperty then []
+                    else titleProperty : Array.fromFoldable mbTagsProperty <> decoratorsProperties
             in
-            itemHeadingPrefix <+> decoratorsPrefixesDoc <> D.text itemRec.title <> decoratorsSuffixesDoc
-            <> case mbTagsSuffix of
-                Just tagsSuffix -> D.space <> tagsSuffix
-                Nothing -> mempty
-            <> propertiesBlockDoc
+            OrgNode
+                { prefixes   : docStr <$> (Array.catMaybes $ convertDecoratorToPrefix <$> itemRec.decorators)
+                , title      : itemRec.title
+                , suffixes   : docStr <$> (Array.catMaybes $ convertDecoratorToSuffix <$> itemRec.decorators)
+                , tags       : convertTags $ unwrap itemRec.tags
+                , properties : map docStr <$> properties
+                , body       : []
+                }
+
+        convertTags :: Array RawTag -> Array String
+        convertTags =
+            map $ String.replaceAll (String.Pattern " ") (String.Replacement "-") <<< MbW.toString <<< CT.loadRawId
 
         convertTagsToProperty :: Array RawTag -> Maybe (String /\ Doc Unit)
         convertTagsToProperty = case _ of
@@ -207,21 +209,6 @@ toOrg inclRule =
                     _ -> mempty
                 )
                 modRec.fvalue
-
-        convertTagsToSuffix :: Array RawTag -> Maybe (Doc Unit)
-        convertTagsToSuffix rawTags =
-            case rawTags of
-                [] -> Nothing
-                tagArr ->
-                    Just $ D.text " #" <>
-                    ( joinWith (D.space <> D.text "#")
-                            $ D.text
-                        <$> String.replaceAll (String.Pattern " ") (String.Replacement "-")
-                        <$> MbW.toString
-                        <$> CT.loadRawId
-                        -- <$> tagContent
-                        <$> tagArr
-                    )
 
 
 joinWith :: forall a. Doc a -> Array (Doc a) -> Doc a

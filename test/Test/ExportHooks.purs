@@ -1,0 +1,133 @@
+module Test.ExportHooks where
+
+import Prelude
+
+import Data.Array as Array
+import Data.Either (Either(..))
+import Data.Maybe (Maybe(..))
+import Data.Newtype (unwrap)
+import Data.String (contains, toUpper, Pattern(..)) as String
+import Data.Tuple.Nested ((/\), type (/\))
+
+import Yoga.Tree.Extended (node, leaf, value, children, update) as Tree
+
+import Test.Spec (Spec, describe, it)
+import Test.Spec.Assertions (fail, shouldEqual)
+
+import Report (build, unfold)
+import Report.Group (Group(..))
+import Report.Group (mkg) as Group
+import Report.Decorators.Tags (RawTag)
+import Report.Decorators.Tags (Tags(..)) as Tags
+import Report.Decorators.Stats (defaultStats) as Stats
+import Report.Decorator (empty) as Decorators
+import Report.Tabular (fromArray') as Tabular
+import Report.Impl.Subject (Subject(..), SubjectId(..)) as Impl
+import Report.Impl.Item (Item(..)) as Impl
+import Report.Convert.Types (printImportError)
+import Report.Convert.Generic (RR, RawReport, includeAll)
+import Report.Convert.Org (OrgNode(..), toOrg, toOrgWith, fromOrg, noHooks, orgNode, addProperties) as Org
+import Report.Convert.Smos (SmosEntry(..), toSmos, toSmosWith, fromSmos, noHooks) as Smos
+
+
+item :: String -> Impl.Item RawTag
+item title =
+    Impl.Item
+        { title
+        , decorators : Decorators.empty
+        , tags : Tags.Tags ([] :: Array RawTag)
+        , tabular : Tabular.fromArray' []
+        }
+
+
+sampleReport :: RawReport
+sampleReport =
+    build
+        [ Impl.Subject
+            { id : Impl.SubjectId "subj"
+            , name : "Subject"
+            , stats : Stats.defaultStats
+            , tabular : Tabular.fromArray' []
+            , tags : []
+            }
+          /\
+            [ Group.mkg [ "parent" ] "Parent" /\ [ item "first" ]
+            , Group.mkg [ "parent", "child" ] "Child" /\ [ item "second", item "third" ]
+            ]
+        ]
+
+
+-- the titles of the groups and of their items in the imported report
+contentsOf :: RawReport -> Array (String /\ Array String)
+contentsOf report =
+    Array.concat $ unfold report <#> \(_ /\ groups) ->
+        groups <#> \(Group group /\ items) -> group.title /\ (items <#> \(Impl.Item i) -> i.title)
+
+
+spec :: Spec Unit
+spec =
+    describe "export hooks" do
+
+        it "no hooks is the same as the default `org` export" do
+            Org.toOrgWith @RR @Impl.SubjectId @RawTag @RawTag Org.noHooks includeAll sampleReport
+                `shouldEqual` Org.toOrg @RR @Impl.SubjectId @RawTag @RawTag includeAll sampleReport
+
+        it "no hooks is the same as the default `smos` export" do
+            Smos.toSmosWith @RR @Impl.SubjectId @RawTag @RawTag Smos.noHooks includeAll sampleReport
+                `shouldEqual` Smos.toSmos @RR @Impl.SubjectId @RawTag @RawTag includeAll sampleReport
+
+        it "`org` hooks receive the originals and what they return is exported" do
+            let
+                hooks =
+                    { subject : \(Impl.Subject subj) -> Tree.update \(Org.OrgNode n) -> Org.OrgNode n { title = n.title <> " of " <> unwrap subj.id }
+                    -- the subgroups and the items are already converted when the group hook is called
+                    , group : \(Group group) tree ->
+                        Tree.node (Tree.value tree)
+                            $ Tree.children tree
+                            <> [ Tree.leaf $ Org.orgNode $ "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree) ]
+                    , item : \(Impl.Item i) -> Org.addProperties [ "Original" /\ String.toUpper i.title ]
+                    }
+                exported = Org.toOrgWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
+                shouldContain str =
+                    if String.contains (String.Pattern str) exported then pure unit
+                    else fail $ "Expected `" <> str <> "` in:\n" <> exported
+            shouldContain "* Subject of subj"
+            shouldContain ":Original: SECOND"
+            -- `Parent` has one item and one subgroup
+            shouldContain "*** extra in Parent after 2"
+            shouldContain "**** extra in Child after 2"
+            case Org.fromOrg @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
+                Left err -> fail $ printImportError err
+                Right report ->
+                    contentsOf report `shouldEqual`
+                        -- `.org` import reads the heading of the subject as a group
+                        [ "Subject of subj" /\ []
+                        , "Parent" /\ [ "first", "extra in Parent after 2" ]
+                        , "Child" /\ [ "second", "third", "extra in Child after 2" ]
+                        ]
+
+        it "`smos` hooks receive the originals and what they return is exported" do
+            let
+                hooks =
+                    { subject : \(Impl.Subject subj) forest -> forest <> [ Tree.leaf $ entry $ "extra in " <> unwrap subj.id ]
+                    , group : \(Group group) tree ->
+                        Tree.node (Tree.value tree)
+                            $ Tree.children tree
+                            <> [ Tree.leaf $ entry $ "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree) ]
+                    , item : \(Impl.Item i) (Smos.SmosEntry e) -> Smos.SmosEntry e { header = String.toUpper i.title }
+                    }
+                entry header =
+                    Smos.SmosEntry
+                        { header, contents : Nothing, timestamps : Nothing, properties : Nothing
+                        , stateHistory : Nothing, tags : Nothing, logbook : Nothing
+                        }
+                exported = Smos.toSmosWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
+            case Smos.fromSmos @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
+                Left err -> fail $ printImportError err <> "\n" <> exported
+                Right report ->
+                    contentsOf report `shouldEqual`
+                        -- the entries without children at the top level are the items of the `_root` group
+                        [ "_root" /\ [ "extra in subj" ]
+                        , "Parent" /\ [ "FIRST", "extra in Parent after 2" ]
+                        , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
+                        ]
