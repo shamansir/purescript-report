@@ -18,7 +18,7 @@ import Report (build, unfold)
 import Report.Group (Group(..))
 import Report.Group (mkg) as Group
 import Report.Decorators.Tags (RawTag)
-import Report.Decorators.Tags (Tags(..)) as Tags
+import Report.Decorators.Tags (Tags(..), RawTags(..)) as Tags
 import Report.Decorators.Stats (defaultStats) as Stats
 import Report.Decorator (empty) as Decorators
 import Report.Tabular (fromArray') as Tabular
@@ -28,6 +28,10 @@ import Report.Convert.Types (printImportError)
 import Report.Convert.Generic (RR, RawReport, includeAll)
 import Report.Convert.Org (OrgNode(..), toOrg, toOrgWith, fromOrg, noHooks, orgNode, addProperties) as Org
 import Report.Convert.Smos (SmosEntry(..), toSmos, toSmosWith, fromSmos, noHooks) as Smos
+import Report.Convert.Json (toJson, toJsonWith, fromJson, noHooks) as Json
+import Report.Convert.Generic (toExport) as Generic
+import Report.Convert.Types (SubjectWithGroups(..), Subject(..))
+import Yoga.JSON (writePrettyJSON) as JSON
 
 
 item :: String -> Impl.Item RawTag
@@ -127,5 +131,31 @@ spec =
                         -- the entries without children right under the subject are the items of the `_root` group
                         [ "_root" /\ [ "extra in subj" ]
                         , "Parent" /\ [ "FIRST", "extra in Parent after 2" ]
+                        , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
+                        ]
+
+        it "no hooks is the same as the default `json` export" do
+            let expected = JSON.writePrettyJSON 4 $ Generic.toExport @RR @Impl.SubjectId @RawTag @RawTag includeAll sampleReport
+            Json.toJsonWith @RR @Impl.SubjectId @RawTag @RawTag Json.noHooks includeAll sampleReport `shouldEqual` expected
+            Json.toJson @RR @Impl.SubjectId @RawTag @RawTag includeAll sampleReport `shouldEqual` expected
+
+        it "`json` hooks receive the originals and what they return is exported" do
+            let
+                hooks =
+                    { subject : \(Impl.Subject subj) (SubjectWithGroups rec) ->
+                        let Subject subjectRec = rec.subject
+                        in SubjectWithGroups rec { subject = Subject subjectRec { name = subjectRec.name <> " of " <> unwrap subj.id } }
+                    -- the items are already converted when the group hook is called
+                    , group : \(Group group) rec ->
+                        rec { items = rec.items <> [ { title : "extra in " <> group.title <> " after " <> show (Array.length rec.items), decorators : [], tags : Tags.RawTags [], tabulars : [] } ] }
+                    , item : \(Impl.Item i) rec -> rec { title = String.toUpper i.title }
+                    }
+                exported = Json.toJsonWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
+            case Json.fromJson @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
+                Left err -> fail $ printImportError err <> "\n" <> exported
+                Right report -> do
+                    (unfold report <#> \(Impl.Subject subj /\ _) -> subj.name) `shouldEqual` [ "Subject of subj" ]
+                    contentsOf report `shouldEqual`
+                        [ "Parent" /\ [ "FIRST", "extra in Parent after 1" ]
                         , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
                         ]
