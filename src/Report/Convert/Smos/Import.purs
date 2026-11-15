@@ -47,7 +47,7 @@ import Report.Impl.Group as Impl
 import Report.Impl.Item (Item(..)) as Impl
 
 import Report.Convert.Smos.Types
-import Report.Convert.Org.Tabular (tabularFromProperties) as OrgTabular
+import Report.Convert.Org.Tabular (tabularFromProperties, tabularEntriesFromProperties) as OrgTabular
 
 
 fromSmos :: forall @x @subj_id @subj_tag @item_tag subj group item
@@ -127,7 +127,7 @@ fromSmos yamlStr =
                     (Object.keys timestamps)
                 lbEntry   = smosLogbookToTabular      $ fromMaybe [] e.logbook
                 shEntry   = smosStateHistoryToTabular $ fromMaybe [] e.stateHistory
-                tabular   = Tabular.fromArray' $ tsEntries <> Array.catMaybes [ lbEntry, shEntry ]
+                tabular   = Tabular.fromArray' $ tsEntries <> Array.catMaybes [ lbEntry, shEntry ] <> maybe [] OrgTabular.tabularEntriesFromProperties e.properties
                 rawTags   = Array.catMaybes $ Parser.parseTag <$> fromMaybe [] e.tags
             in convertItem @subj_id @subj_tag @item_tag @subj @group @item @x $
                 Impl.Item

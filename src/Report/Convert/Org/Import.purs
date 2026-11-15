@@ -27,7 +27,7 @@ import Report.Tabular (empty, fromArray') as Tabular
 import Report.Decorators.Tabular.TabularValue as TV
 import Report.Convert.Rep.Import.Parser as Parser
 import Report.Convert.Org.Import.Properties (propertiesToDecorators) as OrgProps
-import Report.Convert.Org.Tabular (tabularFromProperties) as OrgTabular
+import Report.Convert.Org.Tabular (tabularFromProperties, tabularEntriesFromProperties) as OrgTabular
 import Report.Convert.Types (ImportError(..))
 import Report.Convert.Generic
 import Report.Core (dateToRec) as CT
@@ -120,7 +120,7 @@ fromOrg orgStr =
                 , n.deadline  >>= smosTimestampToTabular "DEADLINE"
                 ]
             lbEntry    = orgLogbookToTabular n.logbook
-            tabular    = Tabular.fromArray' $ tsEntries <> Array.catMaybes [ lbEntry ]
+            tabular    = Tabular.fromArray' $ tsEntries <> Array.catMaybes [ lbEntry ] <> OrgTabular.tabularEntriesFromProperties n.properties
             rawTags    = Array.catMaybes $ Parser.parseTag <$> n.tags
         in convertItem @subj_id @subj_tag @item_tag @subj @group @item @x $
             Impl.Item

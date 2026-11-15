@@ -214,7 +214,12 @@ propertySampleKey :: Int -> String
 propertySampleKey idx = "v" <> show idx
 
 
--- the group with the samples as tabular values has an item, so that it is a group in `.org` and `.smos`
+propertySamplesTabular :: Tabular.Tabular TabularValue
+propertySamplesTabular =
+    Tabular.fromArray' $ mapWithIndex (\idx value -> { key : propertySampleKey idx, label : propertySampleKey idx, value : TVAtomic value }) propertySamples
+
+
+-- both the group and its item have the samples as tabular values, the item also makes it a group in `.org` and `.smos`
 propertiesReport :: RawReport
 propertiesReport =
     build
@@ -226,41 +231,42 @@ propertiesReport =
             , tags : []
             }
           /\
-            [ Group.setTabular
-                (Tabular.fromArray' $ mapWithIndex (\idx value -> { key : propertySampleKey idx, label : propertySampleKey idx, value : TVAtomic value }) propertySamples)
-                (Group.mkg [ "group" ] "Group")
+            [ Group.setTabular propertySamplesTabular (Group.mkg [ "group" ] "Group")
               /\
                 [ Impl.Item
                     { title : "Item"
                     , decorators : Decorators.empty
                     , tags : Tags.Tags ([] :: Array RawTag)
-                    , tabular : Tabular.fromArray' []
+                    , tabular : propertySamplesTabular
                     }
                 ]
             ]
         ]
 
 
--- `Group` has its tabular values with the same keys as the samples, compared with the expected values (by key, since the order is not kept)
-groupPropertiesCameBack :: (AtomicValue -> AtomicValue) -> String -> Either ImportError RawReport -> Maybe String
-groupPropertiesCameBack expect exported = case _ of
+-- `Group` and `Item` have their tabular values with the same keys as the samples, compared with the expected values (by key, since the order is not kept)
+propertiesCameBack :: (AtomicValue -> AtomicValue) -> String -> Either ImportError RawReport -> Maybe String
+propertiesCameBack expect exported = case _ of
     Left err -> Just $ "Parse failed: " <> printImportError err <> "\n" <> exported
     Right report ->
         let
-            groups = Array.concat $ unfold report <#> \(_ /\ groupsWithItems) -> groupsWithItems <#> \(Group group /\ _) -> group
-            tabulars = Array.find (_.title >>> (_ == "Group")) groups <#> _.tabular >>> Tabular.items
-            check results idx sample =
+            groups = Array.concat $ unfold report <#> \(_ /\ groupsWithItems) -> groupsWithItems
+            mbGroup = Array.find (\(Group group /\ _) -> group.title == "Group") groups
+            mbGroupTabular = mbGroup <#> \(Group group /\ _) -> Tabular.items group.tabular
+            mbItemTabular = mbGroup >>= \(_ /\ theItems) -> Array.find (\(Impl.Item i) -> i.title == "Item") theItems <#> \(Impl.Item i) -> Tabular.items i.tabular
+            check place results idx sample =
                 let expected = TVAtomic $ expect sample
                     key = propertySampleKey idx
                 in case Array.find (\(Tabular.Item item) -> item.key == key) results of
                     Just (Tabular.Item item) | item.value == expected -> Nothing
-                    Just (Tabular.Item item) -> Just $ "  " <> key <> " " <> JSON.writeJSON expected <> "\n    came back as " <> JSON.writeJSON item.value
-                    Nothing -> Just $ "  " <> key <> " " <> JSON.writeJSON expected <> " is missing"
-        in case tabulars of
-            Nothing -> Just $ "No group `Group` in:\n" <> exported
-            Just results -> case Array.catMaybes $ mapWithIndex (check results) propertySamples of
-                [] -> Nothing
-                failures -> Just $ String.joinWith "\n" failures <> "\n" <> exported
+                    Just (Tabular.Item item) -> Just $ "  " <> place <> " " <> key <> " " <> JSON.writeJSON expected <> "\n    came back as " <> JSON.writeJSON item.value
+                    Nothing -> Just $ "  " <> place <> " " <> key <> " " <> JSON.writeJSON expected <> " is missing"
+        in case mbGroupTabular, mbItemTabular of
+            Just groupResults, Just itemResults ->
+                case Array.catMaybes $ mapWithIndex (check "group" groupResults) propertySamples <> mapWithIndex (check "item" itemResults) propertySamples of
+                    [] -> Nothing
+                    failures -> Just $ String.joinWith "\n" failures <> "\n" <> exported
+            _, _ -> Just $ "No group `Group` with the item `Item` in:\n" <> exported
 
 
 firstLineOnly :: AtomicValue -> AtomicValue
@@ -271,14 +277,14 @@ firstLineOnly = case _ of
 
 spec :: Spec Unit
 spec = do
-    describe "atomic tabular values of the groups" do
+    describe "atomic tabular values of the groups and items" do
         it "round-trip through ORG properties" do
             let exported = Org.toOrg @RR @Impl.SubjectId @RawTag @RawTag includeAll propertiesReport
-            maybe (pure unit) fail $ groupPropertiesCameBack identity exported
+            maybe (pure unit) fail $ propertiesCameBack identity exported
                 (Org.fromOrg @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport)
         it "round-trip through SMOS properties (only the first line of the text)" do
             let exported = Smos.toSmos @RR @Impl.SubjectId @RawTag @RawTag includeAll propertiesReport
-            maybe (pure unit) fail $ groupPropertiesCameBack firstLineOnly exported
+            maybe (pure unit) fail $ propertiesCameBack firstLineOnly exported
                 (Smos.fromSmos @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport)
     describe "decorators" do
         it "round-trip through REP" do

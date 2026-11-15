@@ -90,7 +90,11 @@ atomicFromPropertyLines lines =
 -- | The tabular values from the `RTB_` properties, the lines of the values are separated with `\n`,
 -- | the labels are not stored in properties, so they are the same as the keys.
 tabularFromProperties :: Object String -> Tabular TabularValue
-tabularFromProperties =
+tabularFromProperties = Tabular.fromArray' <<< tabularEntriesFromProperties
+
+
+tabularEntriesFromProperties :: Object String -> Array { key :: String, label :: String, value :: TabularValue }
+tabularEntriesFromProperties =
     Object.toUnfoldable
         >>> Array.mapMaybe (\(name /\ value) -> tabularKeyOfProperty name <#> \key ->
                 { key
@@ -98,7 +102,6 @@ tabularFromProperties =
                 , value : TVAtomic $ atomicFromPropertyLines $ splitLines value
                 }
             )
-        >>> Tabular.fromArray'
     where
         splitLines = String.split (String.Pattern "\n") >>> NEA.fromArray >>> fromMaybe (pure "")
 

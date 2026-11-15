@@ -276,6 +276,14 @@ spec =
                         shouldContain ":RTB_year: YER. 2017"
                         shouldContain ":RTB_owned: BOL. true"
 
+            it "writes the scheduled dates of the items as planning lines" do
+                orgStr <- liftEffect $ readTextFile UTF8 simpleOrgSamplePath
+                case convertReport CT.Org <$> readReport CT.Org orgStr of
+                    Left err -> A.fail $ printImportError err
+                    Right exported ->
+                        if String.contains (String.Pattern "\nSCHEDULED: <2025-01-20>\n") exported then pure unit
+                        else A.fail $ "Expected the `SCHEDULED` planning line in:\n" <> exported
+
             let options = defaultOptions
 
             it "org→smos includes task state-history entries" do

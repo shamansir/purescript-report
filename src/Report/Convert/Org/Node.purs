@@ -4,6 +4,7 @@ module Report.Convert.Org.Node where
 
    ```
    <stars> [<prefixes> ]<title>[ <suffixes>][  #<tag> #<tag>]
+   <planning>
    :PROPERTIES:
    :<name>: <value>
    :END:
@@ -27,6 +28,7 @@ type OrgNodeRec =
     , title      :: String
     , suffixes   :: Array String -- after the title, i.e. `: 3/10`
     , tags       :: Array String -- written as `#tag`
+    , planning   :: Array String -- the lines right after the heading, i.e. `SCHEDULED: <2025-01-20>`
     , properties :: Array (String /\ String)
     , body       :: Array String -- the lines after the properties
     }
@@ -39,7 +41,7 @@ derive instance Newtype OrgNode _
 
 orgNode :: String -> OrgNode
 orgNode title =
-    OrgNode { prefixes : [], title, suffixes : [], tags : [], properties : [], body : [] }
+    OrgNode { prefixes : [], title, suffixes : [], tags : [], planning : [], properties : [], body : [] }
 
 
 setProperties :: Array (String /\ String) -> OrgNode -> OrgNode
@@ -62,6 +64,7 @@ printTree :: Int -> Tree OrgNode -> Array String
 printTree level =
     Tree.break \(OrgNode node) children ->
         [ headingLine level node ]
+        <> node.planning
         <> propertiesLines node.properties
         <> node.body
         <> Array.concatMap (printTree $ level + 1) children

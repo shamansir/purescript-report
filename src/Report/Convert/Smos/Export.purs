@@ -137,7 +137,8 @@ toSmosWith hooks inclRule =
                     Just (D.SDescription desc) -> Just desc
                     _                          -> Nothing
                 , timestamps   : nonEmptyObject $ tabularTimestamps itemRec.tabulars
-                , properties   : Nothing
+                -- the values which were not written as timestamps
+                , properties   : nonEmptyObject $ Object.fromFoldable $ Array.mapMaybe tabularToProperty $ Array.filter (tabularToTimestamp >>> isNothing) itemRec.tabulars
                 , stateHistory : nonEmpty $ itemStateHistory itemRec
                 , tags         : nonEmpty tagStrs
                 , logbook      : nonEmpty $ tabularLogbook itemRec.tabulars

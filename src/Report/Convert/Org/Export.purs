@@ -39,7 +39,7 @@ import Report.Decorators.Tags (Tags, RawTag(..))
 import Data.Array.NonEmpty (toArray, head, tail) as NEA
 import Report.Decorators.Progress (Progress(..)) as P
 import Report.Tabular (Tabular)
-import Report.Tabular (findV, items, Item(..)) as Tabular
+import Report.Tabular (findV, items, fromArray', Item(..)) as Tabular
 import Report.Decorators.Rating as Rating
 import Report.Decorators.Priority as Priority
 import Report.Decorators.Task as Task
@@ -141,16 +141,23 @@ toOrgWith hooks inclRule =
                 decoratorsProperties = Array.concat $ convertDecoratorToProperty <$> itemRec.decorators
                 mbTagsProperty       = convertTagsToProperty $ unwrap itemRec.tags
                 titleProperty        = "Title" /\ D.text itemRec.title
+                planning             = Array.mapMaybe _tabularToPlanning itemRec.tabulars
+                -- the values which were not written as planning
+                tabularProperties    =
+                    _tabularProperties $ Tabular.fromArray'
+                        $ (\{ tkey, tlabel, value } -> { key : tkey, label : tlabel, value })
+                        <$> Array.filter (_tabularToPlanning >>> isNothing) itemRec.tabulars
                 properties =
                     -- the title is written only when there are other properties
-                    if Array.null decoratorsProperties && isNothing mbTagsProperty then []
-                    else titleProperty : Array.fromFoldable mbTagsProperty <> decoratorsProperties
+                    if Array.null decoratorsProperties && isNothing mbTagsProperty && Array.null tabularProperties then []
+                    else titleProperty : Array.fromFoldable mbTagsProperty <> decoratorsProperties <> tabularProperties
             in
             OrgNode
                 { prefixes   : docStr <$> (Array.catMaybes $ convertDecoratorToPrefix <$> itemRec.decorators)
                 , title      : itemRec.title
                 , suffixes   : docStr <$> (Array.catMaybes $ convertDecoratorToSuffix <$> itemRec.decorators)
                 , tags       : convertTags $ unwrap itemRec.tags
+                , planning   : planning
                 , properties : map docStr <$> properties
                 , body       : []
                 }
@@ -353,6 +360,27 @@ _atomicPropertyValue = case _ of
         pure $ D.text (show (Rating.toNumber rating) <> " " <> show (Rating.maxValue rating))
     PPriority priority ->
         pure $ D.text (Priority.priorityChar priority)
+
+
+-- | The dates which go to the planning line of the heading, as `Report.Convert.Org.Import` reads them back.
+_tabularToPlanning :: TabularRec -> Maybe String
+_tabularToPlanning { tkey, value } =
+    let
+        mbKeyword = case tkey of
+            "scheduled" -> Just "SCHEDULED"
+            "deadline"  -> Just "DEADLINE"
+            "SCHEDULED" -> Just "SCHEDULED"
+            "DEADLINE"  -> Just "DEADLINE"
+            _           -> Nothing
+        mbDate = case value of
+            TV.TVAtomic (AV.OnDate sdate)         -> Just sdate
+            TV.TVAtomic (AV.OnDateTime sdate _)   -> Just sdate
+            TV.TVAtomic (AV.DateRange { from })   -> Just from
+            _                                     -> Nothing
+    in do
+        keyword <- mbKeyword
+        sdate <- mbDate
+        pure $ keyword <> ": " <> D.print D.plainText D.fourSpaces (orgDate $ CT.dateToRec sdate)
 
 
 -- | See `Report.Convert.Org.Tabular` for the format, the lines after the first one go to the `+` properties.
