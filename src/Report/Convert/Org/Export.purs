@@ -36,7 +36,7 @@ import Report.AtomicValue (AtomicValue(..))
 import Report.Decorators.Progress (Progress(..), PValueTag(..), Levels(..))
 import Report.Decorators.Task (TaskP(..))
 import Report.Decorators.Tags (Tags, RawTag(..))
-import Data.Array.NonEmpty (toArray) as NEA
+import Data.Array.NonEmpty (toArray, head, tail) as NEA
 import Report.Decorators.Progress (Progress(..)) as P
 import Report.Tabular (Tabular)
 import Report.Tabular (findV, items, Item(..)) as Tabular
@@ -49,6 +49,7 @@ import Report.Decorators.Tabular.TabularValue as TV
 -- import Report.Convert.Text.Export as TextExport
 
 import Report.Convert.Dhall.Export as DH
+import Report.Convert.Org.Tabular (tabularProperties) as OrgTabular
 
 import Dodo
 import Dodo as D
@@ -367,18 +368,11 @@ _atomicPropertyValue = case _ of
         pure $ D.text (Priority.priorityChar priority)
 
 
--- | Only the atomic tabular values are written, since the properties are one-liners;
--- | the property name is the key of the tabular value with the `RTB_` prefix, so that it never mixes with the core org properties
--- | and the other properties written by the export.
+-- | See `Report.Convert.Org.Tabular` for the format, the lines after the first one go to the `+` properties.
 _tabularProperties :: Tabular TV.TabularValue -> Array ( String /\ Doc Unit )
 _tabularProperties =
-    Tabular.items >>> Array.mapMaybe \(Tabular.Item { key, value }) -> case value of
-        TV.TVAtomic aval -> (\doc -> tabularPropertyName key /\ doc) <$> _atomicPropertyValue aval
-        _ -> Nothing
-
-
-tabularPropertyName :: String -> String
-tabularPropertyName key = "RTB_" <> key
+    OrgTabular.tabularProperties >>> Array.concatMap \(name /\ lines) ->
+        Array.cons (name /\ D.text (NEA.head lines)) $ (\line -> (name <> "+") /\ D.text line) <$> NEA.tail lines
 
 
 orgRelation :: CT.Relation -> String

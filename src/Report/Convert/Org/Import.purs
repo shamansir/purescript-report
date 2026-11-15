@@ -6,7 +6,7 @@ import Data.Maybe (Maybe(..), isNothing, maybe)
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Tuple.Nested ((/\), type (/\))
-import Data.String (take, drop, length, contains, trim, indexOf, lastIndexOf, toUpper) as String
+import Data.String (take, drop, length, contains, trim, indexOf, lastIndexOf, toUpper, stripSuffix, null) as String
 import Data.String (Pattern(..)) as String
 import Data.String.Common (split) as String
 
@@ -27,6 +27,7 @@ import Report.Tabular (empty, fromArray') as Tabular
 import Report.Decorators.Tabular.TabularValue as TV
 import Report.Convert.Rep.Import.Parser as Parser
 import Report.Convert.Org.Import.Properties (propertiesToDecorators) as OrgProps
+import Report.Convert.Org.Tabular (tabularFromProperties) as OrgTabular
 import Report.Convert.Types (ImportError(..))
 import Report.Convert.Generic
 import Report.Core (dateToRec) as CT
@@ -102,7 +103,7 @@ fromOrg orgStr =
             branches = Array.filter (not <<< isLeafNode) n.children
         in Array.catMaybes
             [ convertGroup @subj_id @subj_tag @item_tag @subj @group @item @x
-                  (Group { path: GP.pathFromArray myPath, title: n.title, stats: Stats.SYetUnknown, tabular: Tabular.empty })
+                  (Group { path: GP.pathFromArray myPath, title: n.title, stats: Stats.SYetUnknown, tabular: OrgTabular.tabularFromProperties n.properties })
                   <#> \g -> g /\ Array.catMaybes (collectItem <$> leaves)
             ]
           <> Array.concatMap (collectBranch myPath) branches
@@ -282,6 +283,8 @@ extractBracket open close s =
                 Just endIdx -> Just $ String.take endIdx inner
 
 
+-- | The `:NAME+: value` lines are appended to the `NAME` property with a line break
+-- | (`org` itself appends them with a space), so that the multi-line values are kept.
 parsePropertiesBlock :: Array String -> Object String
 parsePropertiesBlock lines =
     case extractDrawer "PROPERTIES" lines of
@@ -293,10 +296,18 @@ parsePropertiesBlock lines =
         in if String.take 1 stripped == ":"
            then
                let rest = String.drop 1 stripped
-               in case String.indexOf (String.Pattern ": ") rest of
-                   Nothing  -> acc
-                   Just idx ->
-                       let key   = String.take idx rest
-                           value = String.trim $ String.drop (idx + 2) rest
-                       in Object.insert key value acc
+                   mbKeyValue = case String.indexOf (String.Pattern ": ") rest of
+                       Just idx -> Just $ String.take idx rest /\ (String.trim $ String.drop (idx + 2) rest)
+                       -- `:NAME:` with an empty value
+                       Nothing ->
+                           if String.length rest > 1 && String.drop (String.length rest - 1) rest == ":"
+                               then Just $ String.take (String.length rest - 1) rest /\ ""
+                               else Nothing
+               in case mbKeyValue of
+                   Nothing -> acc
+                   Just (key /\ value) ->
+                       case String.stripSuffix (String.Pattern "+") key of
+                           Just baseKey | not (String.null baseKey) ->
+                               Object.alter (Just <<< maybe value (_ <> "\n" <> value)) baseKey acc
+                           _ -> Object.insert key value acc
            else acc

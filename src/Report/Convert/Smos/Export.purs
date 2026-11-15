@@ -11,6 +11,7 @@ import Data.Tuple (Tuple(..))
 import Data.String (joinWith) as String
 import Data.Array as Array
 import Data.Array ((:))
+import Data.Array.NonEmpty (head) as NEA
 import Data.Newtype (unwrap)
 import Data.Map (Map)
 import Data.Map as Map
@@ -37,7 +38,7 @@ import Report.AtomicValue as AV
 import Report.Decorators.Tabular.TabularValue as TV
 import Report.Decorators.Tabular.Logbook (LogbookEntry, entries) as Logbook
 import Report.Tabular (items, Item(..)) as Tabular
-import Report.Convert.Org.Export (_atomicPropertyValue, tabularPropertyName) as Org
+import Report.Convert.Org.Tabular (atomicPropertyLines, tabularPropertyName) as OrgTabular
 
 import Dodo as D
 
@@ -125,13 +126,12 @@ toSmos inclRule =
         tabularRec :: Tabular.Item TV.TabularValue -> TabularRec
         tabularRec (Tabular.Item { key, label, value }) = { tkey : key, tlabel : label, value }
 
-        -- | only the atomic values are written to properties, with the same names and values as in `.org`
+        -- | only the atomic values are written to properties, with the same names and values as in `.org`,
+        -- | but only the first line of the multi-line ones, see `Report.Convert.Org.Tabular`
         tabularToProperty :: TabularRec -> Maybe (Tuple String YValue)
         tabularToProperty { tkey, value } = case value of
             TV.TVAtomic aval ->
-                Org._atomicPropertyValue aval
-                    <#> D.print D.plainText D.twoSpaces
-                    <#> \valStr -> Tuple (Org.tabularPropertyName tkey) (toYAML valStr)
+                Just $ Tuple (OrgTabular.tabularPropertyName tkey) (toYAML $ NEA.head $ OrgTabular.atomicPropertyLines aval)
             _ -> Nothing
 
         itemTreeYV :: ItemRec -> YValue

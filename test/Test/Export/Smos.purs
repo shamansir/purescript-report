@@ -310,8 +310,8 @@ spec =
                         let shouldContain str =
                                 if String.contains (String.Pattern str) exported then pure unit
                                 else A.fail $ "Expected `" <> str <> "` in:\n" <> exported
-                        shouldContain "RTB_year: '2017'"
-                        shouldContain "RTB_owned: 'true'"
+                        shouldContain "RTB_year: YER. 2017"
+                        shouldContain "RTB_owned: BOL. true"
 
             {-}
             let

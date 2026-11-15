@@ -47,6 +47,7 @@ import Report.Impl.Group as Impl
 import Report.Impl.Item (Item(..)) as Impl
 
 import Report.Convert.Smos.Types
+import Report.Convert.Org.Tabular (tabularFromProperties) as OrgTabular
 
 
 fromSmos :: forall @x @subj_id @subj_tag @item_tag subj group item
@@ -105,7 +106,7 @@ fromSmos yamlStr =
                 branches = Array.filter (not <<< isLeafTree) children
             in Array.catMaybes
                 [ convertGroup @subj_id @subj_tag @item_tag @subj @group @item @x
-                      (Group { path: GP.pathFromArray myPath, title: e.header, stats: Stats.SYetUnknown, tabular: Tabular.empty })
+                      (Group { path: GP.pathFromArray myPath, title: e.header, stats: Stats.SYetUnknown, tabular: maybe Tabular.empty OrgTabular.tabularFromProperties e.properties })
                       <#> \g -> g /\ Array.catMaybes (collectItem <$> leaves)
                 ]
               <> Array.concatMap (collectBranch myPath) branches

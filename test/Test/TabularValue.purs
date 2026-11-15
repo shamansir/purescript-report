@@ -3,9 +3,10 @@ module Test.TabularValue where
 import Prelude
 
 import Data.Array as Array
-import Data.Maybe (Maybe(..))
+import Data.Maybe (Maybe(..), maybe)
 import Data.Either (Either(..))
-import Data.String (joinWith) as String
+import Data.String (joinWith, split, Pattern(..)) as String
+import Data.Array.NonEmpty (head, fromArray) as NEA
 import Data.Tuple.Nested ((/\))
 import Data.FunctorWithIndex (mapWithIndex)
 
@@ -34,6 +35,9 @@ import Report.Impl.Item (Item(..)) as Impl
 import Report.Convert.Types (printImportError)
 import Report.Convert.Generic (RR, RawReport, includeAll)
 import Report.Convert.Rep (toRep, fromRep) as Rep
+import Report.Convert.Org (toOrg, fromOrg) as Org
+import Report.Convert.Smos (toSmos, fromSmos) as Smos
+import Report.Convert.Types (ImportError)
 
 import Test.AtomicValue (samples, date, decoratorSamples) as AV
 
@@ -192,8 +196,90 @@ decoratorsReport =
         ]
 
 
+-- every atomic value, and the texts which are written to properties in a special way
+propertySamples :: Array AtomicValue
+propertySamples =
+    AV.samples <>
+    [ PText "first line\nsecond line\n\nfourth line"
+    , PText ""
+    , PText "plain text"
+    , PText "ABC. looks like a marker"
+    , PText "TXT. starts with the text marker"
+    , PText "ABC."
+    , PText "+++ 2"
+    ]
+
+
+propertySampleKey :: Int -> String
+propertySampleKey idx = "v" <> show idx
+
+
+-- the group with the samples as tabular values has an item, so that it is a group in `.org` and `.smos`
+propertiesReport :: RawReport
+propertiesReport =
+    build
+        [ Impl.Subject
+            { id : Impl.SubjectId "subj"
+            , name : "Subject"
+            , stats : Stats.defaultStats
+            , tabular : Tabular.fromArray' []
+            , tags : []
+            }
+          /\
+            [ Group.setTabular
+                (Tabular.fromArray' $ mapWithIndex (\idx value -> { key : propertySampleKey idx, label : propertySampleKey idx, value : TVAtomic value }) propertySamples)
+                (Group.mkg [ "group" ] "Group")
+              /\
+                [ Impl.Item
+                    { title : "Item"
+                    , decorators : Decorators.empty
+                    , tags : Tags.Tags ([] :: Array RawTag)
+                    , tabular : Tabular.fromArray' []
+                    }
+                ]
+            ]
+        ]
+
+
+-- `Group` has its tabular values with the same keys as the samples, compared with the expected values (by key, since the order is not kept)
+groupPropertiesCameBack :: (AtomicValue -> AtomicValue) -> String -> Either ImportError RawReport -> Maybe String
+groupPropertiesCameBack expect exported = case _ of
+    Left err -> Just $ "Parse failed: " <> printImportError err <> "\n" <> exported
+    Right report ->
+        let
+            groups = Array.concat $ unfold report <#> \(_ /\ groupsWithItems) -> groupsWithItems <#> \(Group group /\ _) -> group
+            tabulars = Array.find (_.title >>> (_ == "Group")) groups <#> _.tabular >>> Tabular.items
+            check results idx sample =
+                let expected = TVAtomic $ expect sample
+                    key = propertySampleKey idx
+                in case Array.find (\(Tabular.Item item) -> item.key == key) results of
+                    Just (Tabular.Item item) | item.value == expected -> Nothing
+                    Just (Tabular.Item item) -> Just $ "  " <> key <> " " <> JSON.writeJSON expected <> "\n    came back as " <> JSON.writeJSON item.value
+                    Nothing -> Just $ "  " <> key <> " " <> JSON.writeJSON expected <> " is missing"
+        in case tabulars of
+            Nothing -> Just $ "No group `Group` in:\n" <> exported
+            Just results -> case Array.catMaybes $ mapWithIndex (check results) propertySamples of
+                [] -> Nothing
+                failures -> Just $ String.joinWith "\n" failures <> "\n" <> exported
+
+
+firstLineOnly :: AtomicValue -> AtomicValue
+firstLineOnly = case _ of
+    PText text -> PText $ maybe "" NEA.head $ NEA.fromArray $ String.split (String.Pattern "\n") text
+    other -> other
+
+
 spec :: Spec Unit
 spec = do
+    describe "atomic tabular values of the groups" do
+        it "round-trip through ORG properties" do
+            let exported = Org.toOrg @RR @Impl.SubjectId @RawTag @RawTag includeAll propertiesReport
+            maybe (pure unit) fail $ groupPropertiesCameBack identity exported
+                (Org.fromOrg @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport)
+        it "round-trip through SMOS properties (only the first line of the text)" do
+            let exported = Smos.toSmos @RR @Impl.SubjectId @RawTag @RawTag includeAll propertiesReport
+            maybe (pure unit) fail $ groupPropertiesCameBack firstLineOnly exported
+                (Smos.fromSmos @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport)
     describe "decorators" do
         it "round-trip through REP" do
             let repStr = Rep.toRep @RR @Impl.SubjectId @RawTag @RawTag includeAll decoratorsReport
