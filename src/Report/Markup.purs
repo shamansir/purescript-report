@@ -7,10 +7,17 @@ module Report.Markup
   , plainText
   , fromPlainText
   , escape
+  , Command
+  , class MarkupCommand, fromCommand, toCommand
+  , commandToTag
+  , commandFromTag
+  , collectCommands
+  , expandCommands
   ) where
 
 -- | The rich text markup for the `.rep` format, inspired by LaTeX: only `\`, `{` and `}` are special.
 -- | It is parsed to and rendered from `Tag` of `purescript-doc`, so it can be converted to all the formats `purescript-doc` supports.
+-- | The full description is in `docs/Syntax/Markup`.
 -- |
 -- | Inline formatting:
 -- | ```
@@ -48,6 +55,9 @@ module Report.Markup
 -- | \scheduled[+1w]{2024-05-01 10:30} \deadline[-2d]{2024-05-03} \closed{2024-05-02 18:00}
 -- | ```
 -- |
+-- | Any command can be written as the environment: `\begin{list}[num] \item{a} \end{list}` is `\list[num]{\item{a}}`.
+-- | Colors are the hex strings or the CSS names, the ones having a CSS name are rendered with it.
+-- | Other projects can add their own commands with `MarkupCommand` instances, see the Extensions section.
 -- | `\n` is the line break (as well as the newline in the source), `\\`, `\{` and `\}` are the escapes.
 -- | A command always has at least one `{argument}`, `\foo` without the braces is just a text.
 -- | List items, table rows and definitions are the commands inside the according blocks, the whitespace between them is ignored.
@@ -84,12 +94,14 @@ import Data.Time (Time(..))
 import Data.Traversable (traverse)
 import Data.Tuple.Nested ((/\), type (/\))
 
-import Color (fromHexString, toHexString) as Color
 
 import StringParser (Parser, ParseError, runParser)
 import StringParser (char, string, oneOf, regex, eof, try, many, many1, manyTill, optionMaybe, anyCodePoint) as SP
 
 import Data.Text.Format as D
+
+import Utils.Data.WColor (WColor(..))
+import Utils.Data.WColor (fromText, toText) as WColor
 
 
 -- | The raw markup source, a plain text is the valid markup as long as it has no `\`, `{` or `}` in it
@@ -172,12 +184,27 @@ sequenceTags = case _ of
 
 
 toCustom :: RawCommand -> D.Tag
-toCustom { name, option, args } =
+toCustom { name, option, args } = customTag { name, option, args : toTag <$> args }
+
+
+-- | The option and all the arguments except the last one are the attributes (the arguments are rendered as markup),
+-- | the last argument is the content
+customTag :: Command -> D.Tag
+customTag { name, option, args } =
   D.Custom name
     ( maybe [] (\opt -> [ "option" /\ opt ]) option
-        <> Array.mapWithIndex (\idx arg -> ("arg" <> show (idx + 1)) /\ renderTag (toTag arg)) (NEA.init args)
+        <> Array.mapWithIndex (\idx arg -> ("arg" <> show (idx + 1)) /\ renderTag arg) (NEA.init args)
     )
-    $ toTag $ NEA.last args
+    $ NEA.last args
+
+
+-- | The arguments of `Custom` except the last one, as they are rendered
+customArgs :: Array (String /\ String) -> Array String
+customArgs attrs = go 1
+  where
+    go n = case lookup ("arg" <> show n) attrs of
+      Just arg -> arg : go (n + 1)
+      Nothing -> []
 
 
 textOf :: Array Piece -> String
@@ -235,8 +262,8 @@ resolveTag { name, option, args } =
     Nothing, [ inner ] | Just format <- lookup name simpleFormats' -> format' format inner
     author, [ inner ] | name == "quote" -> format' (D.Quote $ D.QuoteOf <$> author) inner
     Nothing, [ url, inner ] | name == "link" || name == "href" -> format' (D.Link $ D.Url $ textOf url) inner
-    Nothing, [ color, inner ] | name == "fg" || name == "textcolor" -> format' (D.Fg $ colorOf color) inner
-    Nothing, [ color, inner ] | name == "bg" || name == "colorbox" -> format' (D.Bg $ colorOf color) inner
+    Nothing, [ color, inner ] | name == "fg" || name == "textcolor", Just fg <- colorOf color -> format' (D.Fg fg) inner
+    Nothing, [ color, inner ] | name == "bg" || name == "colorbox", Just bg <- colorOf color -> format' (D.Bg bg) inner
     lang, [ inner ] | name == "code" -> format' (D.Code $ D.ProgrammingLanguage $ fromMaybe "" lang) inner
     anchor, [ inner ] | Just level <- headerLevel name -> format' (D.Header level $ D.Anchor <$> anchor) inner
     Nothing, [ ftn, inner ] | name == "footnote" -> format' (D.Footnote $ footnoteId ftn) inner
@@ -269,7 +296,7 @@ resolveTag { name, option, args } =
   where
     simpleFormats' = Array.concatMap (\(names /\ format) -> (_ /\ format) <$> names) simpleFormats
     format' format inner = Just $ D.Format format $ toTag inner
-    colorOf pieces = let color = textOf pieces in maybe (Left color) Right $ Color.fromHexString color
+    colorOf pieces = Right <<< unwrap <$> WColor.fromText (String.trim $ textOf pieces)
     footnoteId pieces = let ftn = textOf pieces in D.FootnoteId $ maybe (Right ftn) Left $ Int.fromString ftn
     timestamp when repeat from mbTo = do
       repeater <- traverse repeaterOf repeat
@@ -458,12 +485,8 @@ renderTag = case _ of
   D.Pagebreak priority -> "\\pagebreak" <> renderOption (show <$> priority) <> "{}"
   D.Custom name attrs inner ->
     "\\" <> name <> renderOption (lookup "option" attrs)
-      <> foldMap (\arg -> "{" <> arg <> "}") (customArgs 1)
+      <> foldMap (\arg -> "{" <> arg <> "}") (customArgs attrs)
       <> group inner
-    where
-      customArgs n = case lookup ("arg" <> show n) attrs of
-        Just arg -> arg : customArgs (n + 1)
-        Nothing -> []
   D.Stamp (D.Timestamp ts) ->
     commandS (whenName ts.when) (unwrap <$> ts.repeat) $ escape <<< D.momentToString <$> ts.from : Array.fromFoldable ts.to
   where
@@ -491,7 +514,7 @@ renderFormat format inner =
     other -> command (fromMaybe "custom" $ simpleFormatName other) Nothing [ inner ]
   where
     nonEmpty str = if str == "" then Nothing else Just str
-    colorText = either identity Color.toHexString
+    colorText = either identity (WColor.toText <<< WColor)
     footnoteText (D.FootnoteId ftn) = either show identity ftn
     -- the multi-line text without formatting is rendered as the block with the content taken as it is
     rawContent env =
@@ -552,6 +575,68 @@ plainText = case _ of
     lines tags = String.joinWith "\n" $ plainText <$> tags
 
 
+{- Extensions -}
+
+
+-- | The command as it is written: `\name[option]{arg1}...{argN}`
+type Command = { name :: String, option :: Maybe String, args :: NonEmptyArray D.Tag }
+
+
+-- | The commands which are not known to the markup itself, but are known to some other project,
+-- | i.e. `\task-id{42}`. Such commands are parsed as `Custom` tags, the instances convert them to the typed values and back.
+class MarkupCommand a where
+  fromCommand :: Command -> Maybe a
+  toCommand :: a -> Command
+
+
+-- | The `Custom` tag, which is rendered as the command
+commandToTag :: forall a. MarkupCommand a => a -> D.Tag
+commandToTag = customTag <<< toCommand
+
+
+-- | The value of the command when the tag is its `Custom` tag
+commandFromTag :: forall a. MarkupCommand a => D.Tag -> Maybe a
+commandFromTag = case _ of
+  D.Custom name attrs content ->
+    fromCommand
+      { name
+      , option : lookup "option" attrs
+      , args : NEA.snoc' (parse' <<< RepMarkup <$> customArgs attrs) content
+      }
+  _ -> Nothing
+
+
+-- | All the values of the commands in the tag, including the nested ones
+collectCommands :: forall a. MarkupCommand a => D.Tag -> Array a
+collectCommands tag = Array.fromFoldable (commandFromTag tag) <> Array.concatMap collectCommands (subtags tag)
+
+
+-- | Replaces the commands with the tags, i.e. to render them in some specific way
+expandCommands :: forall a. MarkupCommand a => (a -> D.Tag) -> D.Tag -> D.Tag
+expandCommands f = D.traverse \tag -> maybe tag f $ commandFromTag tag
+
+
+-- | The direct children of the tag, for `Custom` only the content (the last argument)
+subtags :: D.Tag -> Array D.Tag
+subtags = case _ of
+  D.Format (D.Define (D.Term term)) inner -> [ term, inner ]
+  D.Format _ inner -> [ inner ]
+  D.Align _ inner -> [ inner ]
+  D.Split a b -> [ a, b ]
+  D.Pair a b -> [ a, b ]
+  D.Join sep tags -> sep : tags
+  D.Wrap start end inner -> [ start, end, inner ]
+  D.Para tags -> tags
+  D.Nest _ tags -> tags
+  D.List _ header items -> header : items
+  D.DefList defs -> Array.concatMap (\(D.TAndD (D.Term term /\ D.Definition def)) -> [ term, def ]) defs
+  D.Table headers rows -> headers <> Array.concat rows
+  D.WithId _ _ inner -> [ inner ]
+  D.WithClass _ _ inner -> [ inner ]
+  D.Custom _ _ inner -> [ inner ]
+  _ -> []
+
+
 {- Parsing -}
 
 
@@ -564,6 +649,7 @@ markupP nested =
 itemP :: Boolean -> Parser (Array Piece)
 itemP nested =
   (Array.singleton <$> rawBlockP)
+    <|> (Array.singleton <$> environmentP)
     <|> (Array.singleton <$> commandP)
     <|> (Array.singleton <$> escapedP)
     <|> groupP
@@ -573,7 +659,9 @@ itemP nested =
   where
     escapedP = SP.try $ SP.char '\\' *> (lineBreakP <|> Done <<< D.Plain <<< CU.singleton <$> SP.oneOf [ '\\', '{', '}' ])
     lineBreakP = Done D.Newline <$ SP.char 'n'
-    textP = (Array.intersperse (Done D.Newline) <<< map (Done <<< D.Plain) <<< String.split (String.Pattern "\n")) <$> SP.regex "[^\\\\{}]+"
+    textP = (Array.filter notEmpty <<< Array.intersperse (Done D.Newline) <<< map (Done <<< D.Plain) <<< String.split (String.Pattern "\n")) <$> SP.regex "[^\\\\{}]+"
+    notEmpty (Done (D.Plain "")) = false
+    notEmpty _ = true
     backslashP = Done (D.Plain "\\") <$ SP.char '\\'
 
 
@@ -581,11 +669,41 @@ itemP nested =
 commandP :: Parser Piece
 commandP = SP.try do
   _ <- SP.char '\\'
-  name <- SP.regex "[a-zA-Z][a-zA-Z0-9]*"
+  name <- nameP
   when (name == "n") empty
   option <- SP.optionMaybe optionP
   args <- NEA.fromFoldable1 <$> SP.many1 argP
   pure $ resolve { name, option, args }
+
+
+-- | Letters, digits and `-`, starting with a letter
+nameP :: Parser String
+nameP = SP.regex "[a-zA-Z][a-zA-Z0-9-]*"
+
+
+-- | `\begin{name}[option]{arg}...`, then the content up to `\end{name}`: the same as `\name[option]{arg}...{content}`,
+-- | the line break right after the opening command and right before the closing one is not the part of the content
+environmentP :: Parser Piece
+environmentP = defer \_ -> SP.try do
+  _ <- SP.string "\\begin{"
+  name <- nameP
+  _ <- SP.char '}'
+  option <- SP.optionMaybe optionP
+  args <- List.toUnfoldable <$> SP.many argP
+  content <- Array.concat <<< List.toUnfoldable <$> SP.manyTill (itemP true) (SP.try $ SP.string $ "\\end{" <> name <> "}")
+  pure $ resolve { name, option, args : NEA.snoc' args $ trimLineBreaks content }
+
+
+-- | Removes the line break (with the whitespace around) at the start and at the end
+trimLineBreaks :: Array Piece -> Array Piece
+trimLineBreaks = Array.reverse <<< dropLineBreak <<< Array.reverse <<< dropLineBreak
+  where
+    dropLineBreak pieces =
+      case Array.span isWhitespace pieces of
+        { init, rest } | Array.any isLineBreak init -> rest
+        _ -> pieces
+    isLineBreak (Done D.Newline) = true
+    isLineBreak _ = false
 
 
 optionP :: Parser String

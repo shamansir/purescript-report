@@ -25,7 +25,7 @@ import Data.Argonaut.Decode.Error (JsonDecodeError)
 -- import Data.Argonaut.Decode.Generic (genericDecodeJson)
 -- import Data.Argonaut.Encode.Generic (genericEncodeJson)
 
-import Utils.Data.Color.Named (byName) as Named
+import Utils.Data.Color.Named (byName, nameOf) as Named
 
 
 
@@ -41,7 +41,7 @@ toColor (WColor c) = c
 
 instance ReadForeign WColor where
     readImpl f = do
-        ((readImpl f :: F String) <#> fromText # informIfError)
+        ((readImpl f :: F String) <#> (fromText >>> map toColor) # informIfError)
         <|>
         (fromObject f)
         where
@@ -57,7 +57,6 @@ instance ReadForeign WColor where
                 ((readImpl f :: F { h :: Number, s :: Number, l :: Number }) <#> (\{ h, s, l } -> Color.hsl h s l) <#> WColor)
                 <|>
                 ((readImpl f :: F { h :: Number, s :: Number, v :: Number }) <#> (\{ h, s, v } -> Color.hsv h s v) <#> WColor)
-            fromText str = Color.fromHexString str <|> Named.byName (String.toLower str) {- <|> (readJSON' str # ?wh) -}
             informIfError :: F (Maybe Color) -> F WColor
             informIfError f = do
                 mbColor <- f
@@ -69,10 +68,9 @@ instance ReadForeign WColor where
 
 instance DecodeJson WColor where
     decodeJson json = WColor <$> case toString json of
-        Just str -> note (UnexpectedValue json) $ fromText $ String.trim str
+        Just str -> note (UnexpectedValue json) $ map toColor $ fromText $ String.trim str
         Nothing -> decodeJson json >>= fromObject
         where
-            fromText str = Color.fromHexString str <|> Named.byName (String.toLower str)
             fromObject :: Object Json -> Either JsonDecodeError Color
             fromObject obj = do
                 a <- fromMaybe 1.0 <$> obj .:? "a"
@@ -93,6 +91,16 @@ instance WriteForeign WColor where
 
 fromHex :: String -> Maybe WColor
 fromHex = Color.fromHexString >>> map WColor
+
+
+-- | A hex string or a CSS color name (case-insensitive)
+fromText :: String -> Maybe WColor
+fromText str = map WColor $ Color.fromHexString str <|> Named.byName str
+
+
+-- | The CSS name of the color if it has one, the hex string otherwise
+toText :: WColor -> String
+toText color = fromMaybe (toHex color) $ Named.nameOf $ toColor color
 
 
 toHex :: WColor -> String

@@ -2,6 +2,7 @@ module Test.Markup where
 
 import Prelude
 
+import Data.Array.NonEmpty as NEA
 import Data.Date (exactDate)
 import Data.Either (Either(..))
 import Data.Enum (toEnum)
@@ -26,7 +27,7 @@ import Data.Text.Output.Org (org) as O
 import Data.Text.Output.Markdown (markdown) as O
 
 import Report.Markup (RepMarkup(..))
-import Report.Markup (parse, parse', render, toPlainText, fromPlainText) as M
+import Report.Markup (parse, parse', render, toPlainText, plainText, fromPlainText, class MarkupCommand, collectCommands, commandToTag, expandCommands) as M
 
 
 parsesTo :: String -> D.Tag -> Aff Unit
@@ -111,6 +112,46 @@ verbatimBlock = """before \begin{verbatim}
 \end{verbatim} after"""
 
 
+listEnvironment :: String
+listEnvironment = """\begin{list}[num]{Header}
+    \item{first}
+    \item{\b{second}}
+\end{list}"""
+
+
+nestedListEnvironment :: String
+nestedListEnvironment = """\begin{list}
+    \item{first \begin{list}[asterisk]
+        \item{nested}
+    \end{list}}
+    \item{second}
+\end{list}"""
+
+
+definitionsEnvironment :: String
+definitionsEnvironment = """\begin{dl}
+    \dt{a}{first}
+    \dt{b}{second}
+\end{dl}"""
+
+
+-- | An extension command: `\task-id{42}` or `\task-id[done]{42}`
+newtype TaskId = TaskId { id :: String, done :: Boolean }
+
+derive newtype instance Eq TaskId
+derive newtype instance Show TaskId
+
+instance M.MarkupCommand TaskId where
+    fromCommand { name : "task-id", option, args } =
+        case option, NEA.toArray args of
+            Nothing, [ id ] -> Just $ TaskId { id : M.plainText id, done : false }
+            Just "done", [ id ] -> Just $ TaskId { id : M.plainText id, done : true }
+            _, _ -> Nothing
+    fromCommand _ = Nothing
+    toCommand (TaskId { id, done }) =
+        { name : "task-id", option : if done then Just "done" else Nothing, args : NEA.singleton $ p id }
+
+
 spec :: Spec Unit
 spec =
     describe "`.rep` markup" do
@@ -188,9 +229,17 @@ spec =
                 """see \link{https://example.com/a?b=c}{\b{the} site}""" `roundTrips`
                     seq [ p "see ", D.Format (D.Link $ D.Url "https://example.com/a?b=c") $ seq [ D.Format D.Bold $ p "the", p " site" ] ]
 
-            it "colors, the hex ones are parsed" do
+            it "colors, by hex or by CSS name" do
                 """\fg{red}{alert} \bg{#ffcc00}{marked}""" `roundTrips`
-                    seq [ D.Format (D.Fg $ Left "red") $ p "alert", p " ", D.Format (D.Bg $ Right $ Color.rgb 255 204 0) $ p "marked" ]
+                    seq [ D.Format (D.Fg $ Right $ Color.rgb 255 0 0) $ p "alert", p " ", D.Format (D.Bg $ Right $ Color.rgb 255 204 0) $ p "marked" ]
+
+            it "colors having a CSS name are rendered with it" do
+                rendersAs """\fg{#FF0000}{a}\bg{CornflowerBlue}{b}"""
+                    (seq [ D.Format (D.Fg $ Right $ Color.rgb 255 0 0) $ p "a", D.Format (D.Bg $ Right $ Color.rgb 100 149 237) $ p "b" ])
+                    """\fg{red}{a}\bg{cornflowerblue}{b}"""
+
+            it "unknown colors are kept as they are" do
+                """\fg{nocolor}{a}""" `roundTrips` D.Custom "fg" [ "arg1" /\ "nocolor" ] (p "a")
 
             it "inline code with and without the language" do
                 """\code{x + 1} \code[purescript]{map f xs}""" `roundTrips`
@@ -338,7 +387,40 @@ spec =
                         , D.Custom "scheduled" [ "option" /\ "weekly" ] $ p "2024-05-01"
                         ]
 
+        describe "environments" do
+
+            it "list" do
+                rendersAs listEnvironment
+                    (D.List D.Num (p "Header") [ p "first", D.Format D.Bold $ p "second" ])
+                    """\list[num]{Header}{\item{first}\item{\b{second}}}"""
+
+            it "nested environments" do
+                rendersAs nestedListEnvironment
+                    (D.List D.Dash D.Empty [ seq [ p "first ", D.List D.Asterisk D.Empty [ p "nested" ] ], p "second" ])
+                    """\list{\item{first \list[asterisk]{\item{nested}}}\item{second}}"""
+
+            it "definitions list" do
+                rendersAs definitionsEnvironment
+                    (D.DefList [ D.TAndD $ D.Term (p "a") /\ D.Definition (p "first"), D.TAndD $ D.Term (p "b") /\ D.Definition (p "second") ])
+                    """\dl{\dt{a}{first}\dt{b}{second}}"""
+
+            it "list with something besides the items is kept as it is" do
+                rendersAs """\begin{list}\item{a} b\end{list}"""
+                    (D.Custom "list" [] $ seq [ D.Custom "item" [] $ p "a", p " b" ])
+                    """\list{\item{a} b}"""
+
+            it "any command can be an environment" do
+                rendersAs """\begin{b}bold\end{b} \begin{link}{https://x.y}site\end{link}"""
+                    (seq [ D.Format D.Bold $ p "bold", p " ", D.Format (D.Link $ D.Url "https://x.y") $ p "site" ])
+                    """\b{bold} \link{https://x.y}{site}"""
+
+            it "unclosed environment is the unknown command" do
+                """\begin{list}\item{a}""" `parsesTo` seq [ D.Custom "begin" [] $ p "list", D.Custom "item" [] $ p "a" ]
+
         describe "unknown commands" do
+
+            it "names can have digits and dashes" do
+                """\task-id{42}\x2{a}""" `roundTrips` seq [ D.Custom "task-id" [] $ p "42", D.Custom "x2" [] $ p "a" ]
 
             it "are kept" do
                 """\foo{} \bar[opt]{x}{\b{y}} \b[opt]{z}""" `roundTrips`
@@ -351,6 +433,21 @@ spec =
             it "known commands with unexpected arguments are kept" do
                 """\b{x}{y} \link{url}""" `roundTrips`
                     seq [ D.Custom "b" [ "arg1" /\ "x" ] (p "y"), p " ", D.Custom "link" [] (p "url") ]
+
+        describe "extensions" do
+
+            it "commands are converted from and to the tags" do
+                let tag = M.parse' $ RepMarkup """see \task-id{42} and \b{\task-id[done]{7}}"""
+                (M.collectCommands tag :: Array TaskId) `shouldEqual` [ TaskId { id : "42", done : false }, TaskId { id : "7", done : true } ]
+                M.render (M.commandToTag $ TaskId { id : "1", done : true }) `shouldEqual` RepMarkup """\task-id[done]{1}"""
+
+            it "commands with wrong arguments are not converted" do
+                (M.collectCommands (M.parse' $ RepMarkup """\task-id{1}{2} \task-id[x]{3}""") :: Array TaskId) `shouldEqual` []
+
+            it "commands are expanded" do
+                M.expandCommands (\(TaskId { id }) -> D.Format (D.Link $ D.Url $ "https://tasks/" <> id) $ p $ "#" <> id)
+                    (M.parse' $ RepMarkup """see \b{\task-id{42}}""")
+                    `shouldEqual` seq [ p "see ", D.Format D.Bold $ D.Format (D.Link $ D.Url "https://tasks/42") $ p "#42" ]
 
         describe "plain text" do
 

@@ -17,6 +17,16 @@ byName :: String -> Maybe Color
 byName = String.toLower >>> flip Map.lookup table
 
 
+-- | The name of the color if it is one of the CSS named colors,
+-- | for the colors with several names (`aqua` and `cyan`, `gray` and `grey`, ...) the first one in alphabetical order.
+nameOf :: Color -> Maybe String
+nameOf = Color.toHexString >>> flip Map.lookup byHex
+
+
+byHex :: Map String String
+byHex = Map.fromFoldableWith min $ (\(name /\ color) -> Color.toHexString color /\ name) <$> (Map.toUnfoldable table :: Array _)
+
+
 -- | All 148 CSS named colors, from https://www.w3schools.com/cssref/css_colors.php
 table :: Map String Color
 table = Map.fromFoldable
