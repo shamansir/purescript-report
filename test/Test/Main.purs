@@ -20,6 +20,7 @@ import Test.Export.Org as Org
 import Test.AtomicValue as AtomicValue
 import Test.TabularValue as TabularValue
 import Test.ExportHooks as ExportHooks
+import Test.Markup as Markup
 
 
 main :: Effect Unit
@@ -38,3 +39,4 @@ main = do
         AtomicValue.spec
         TabularValue.spec
         ExportHooks.spec
+        Markup.spec

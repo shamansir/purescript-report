@@ -97,3 +97,15 @@ fromHex = Color.fromHexString >>> map WColor
 
 toHex :: WColor -> String
 toHex = unwrap >>> Color.toHexString
+
+
+fromHsl :: Number -> Number -> Number -> WColor
+fromHsl h s l = Color.hsl h s l # wrap
+
+
+fromHsla :: Number -> Number -> Number -> Number -> WColor
+fromHsla h s l a = Color.hsla h s l a # wrap
+
+
+fallback :: WColor
+fallback = WColor $ Color.rgba 0 0 0 0.0
