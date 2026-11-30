@@ -17,6 +17,7 @@ package:
     - record-extra
     - string-parsers
     - strings
+    - text-formatting
     - tuples
     - yaml-next
     - yoga-json
@@ -56,6 +57,10 @@ workspace:
       git: https://github.com/shamansir/purescript-diff-compare.git
       ref: 7ecc0fc2ba47b3cd9c2653182fb6a94914a8f400
       # path: ../purescript-diff-compare
+    text-formatting:
+      # git: https://github.com/shamansir/purescript-doc.git
+      # ref: 7a1630b9f663c2a7425f8a89840af3c002d83184
+      path: ../purescript-doc
     dotlang:
       git: https://github.com/shamansir/purescript-dotlang.git
       ref: b40e6aeb3b4a03499011182d0d7b5936f3c72c30

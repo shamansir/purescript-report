@@ -21,6 +21,7 @@
             "record-extra",
             "string-parsers",
             "strings",
+            "text-formatting",
             "tuples",
             "yaml-next",
             "yoga-json",
@@ -42,6 +43,7 @@
             "contravariant",
             "control",
             "datetime",
+            "debug",
             "distributive",
             "dodo-printer",
             "dotlang",
@@ -51,9 +53,11 @@
             "exceptions",
             "exists",
             "exitcodes",
+            "fixed-points",
             "foldable-traversable",
             "foreign",
             "foreign-object",
+            "formatters",
             "free",
             "functions",
             "functors",
@@ -65,6 +69,7 @@
             "js-bigints",
             "js-date",
             "lazy",
+            "lcg",
             "lists",
             "maybe",
             "newtype",
@@ -85,11 +90,15 @@
             "ordered-collections",
             "orders",
             "parallel",
+            "parsing",
             "partial",
             "posix-types",
             "prelude",
             "profunctor",
             "psci-support",
+            "quickcheck",
+            "quickcheck-laws",
+            "random",
             "record",
             "record-extra",
             "refs",
@@ -98,6 +107,8 @@
             "string-parsers",
             "strings",
             "tailrec",
+            "text-formatting",
+            "these",
             "transformers",
             "tuples",
             "type-equality",
@@ -779,6 +790,9 @@
         "git": "https://github.com/shamansir/purescript-play.git",
         "ref": "7a0610f165ccbd4f06a9923a4d49a00520a92da3"
       },
+      "text-formatting": {
+        "path": "../purescript-doc"
+      },
       "yoga-tree-svg": {
         "git": "https://github.com/shamansir/purescript-yoga-tree-svg.git",
         "ref": "e8d398426367b47af624097b6b60c8dadde5bda6"
@@ -1152,6 +1166,17 @@
         "enums"
       ]
     },
+    "fixed-points": {
+      "type": "registry",
+      "version": "7.0.0",
+      "integrity": "sha256-Mj1281KvhL/l8GKKL0ZSdOUunz7J0/xn7O5yQgTKBpc=",
+      "dependencies": [
+        "exists",
+        "newtype",
+        "prelude",
+        "transformers"
+      ]
+    },
     "foldable-traversable": {
       "type": "registry",
       "version": "6.0.0",
@@ -1211,6 +1236,20 @@
       "integrity": "sha256-0keBVeZZg1eCZEy/En1CohVW829gQUqKtqBNIRa93/A=",
       "dependencies": [
         "aff"
+      ]
+    },
+    "formatters": {
+      "type": "registry",
+      "version": "7.0.0",
+      "integrity": "sha256-ViGY8XoXmPFDPnuFHfgJzq8+UJshr8erfDOcY6fofRk=",
+      "dependencies": [
+        "datetime",
+        "fixed-points",
+        "lists",
+        "numbers",
+        "parsing",
+        "prelude",
+        "transformers"
       ]
     },
     "free": {
@@ -1693,6 +1732,38 @@
         "transformers"
       ]
     },
+    "parsing": {
+      "type": "registry",
+      "version": "10.3.0",
+      "integrity": "sha256-8gjwCqLq2mV8zlleVo7kTLQsjqSyDbVRGw51OSU0O9s=",
+      "dependencies": [
+        "arrays",
+        "control",
+        "effect",
+        "either",
+        "enums",
+        "foldable-traversable",
+        "functions",
+        "identity",
+        "integers",
+        "lazy",
+        "lists",
+        "maybe",
+        "newtype",
+        "nullable",
+        "numbers",
+        "partial",
+        "prelude",
+        "st",
+        "strings",
+        "tailrec",
+        "transformers",
+        "tuples",
+        "unfoldable",
+        "unicode",
+        "unsafe-coerce"
+      ]
+    },
     "partial": {
       "type": "registry",
       "version": "4.0.0",
@@ -1976,6 +2047,33 @@
         "partial",
         "prelude",
         "refs"
+      ]
+    },
+    "text-formatting": {
+      "type": "local",
+      "path": "../purescript-doc",
+      "dependencies": [
+        "arrays",
+        "bifunctors",
+        "colors",
+        "datetime",
+        "debug",
+        "dodo-printer",
+        "effect",
+        "either",
+        "enums",
+        "exceptions",
+        "foldable-traversable",
+        "formatters",
+        "lists",
+        "maybe",
+        "newtype",
+        "ordered-collections",
+        "prelude",
+        "strings",
+        "these",
+        "transformers",
+        "tuples"
       ]
     },
     "these": {

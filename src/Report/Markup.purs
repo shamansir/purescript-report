@@ -10,6 +10,7 @@ module Report.Markup
   , fromPlainText
   , escape
   , normalize
+  , toTag
   ) where
 
 -- | The rich text markup for the `.rep` format, inspired by LaTeX: only `\`, `{` and `}` are special.
@@ -18,12 +19,15 @@ module Report.Markup
 -- | \b{bold} \i{italic} \u{underline} \s{strikethrough} \mono{monospaced} \hl{highlighted}
 -- | \sub{subscript} \sup{superscript} \link{url}{text} \fg{color}{text} \bg{color}{text}
 -- | \code{text} \code[language]{text}
+-- | \n        -- line break
 -- | \\ \{ \}  -- escapes
 -- | ```
 -- |
+-- | A command always has at least one `{argument}`, `\foo` without the braces is just a text.
 -- | Some LaTeX names are accepted as aliases (`\textbf`, `\emph`, `\texttt`, `\href`, ...) and are rendered back using the short ones.
 -- | Unknown commands (or known ones with unexpected arguments) are kept as `Command` and rendered back as they were.
--- | A backslash not followed by a letter or an escaped character, as well as an extra `}`, is just a text.
+-- | A backslash not followed by a command or an escaped character, as well as an extra `}`, is just a text.
+-- | The newlines in the source are kept as they are, `\n` is the explicit line break.
 
 import Prelude
 
@@ -31,19 +35,28 @@ import Control.Alt ((<|>))
 import Control.Lazy (defer)
 import Control.Plus (empty)
 import Data.Array as Array
-import Data.Either (Either, either)
+import Data.Array.NonEmpty (NonEmptyArray)
+import Data.Array.NonEmpty as NEA
+import Data.Either (Either(..), either)
 import Data.Foldable (foldMap, lookup)
+import Data.FunctorWithIndex (mapWithIndex)
 import Data.Generic.Rep (class Generic)
 import Data.List (toUnfoldable) as List
-import Data.Maybe (Maybe(..), maybe)
-import Data.Newtype (class Newtype)
+import Data.Maybe (Maybe(..), maybe, fromMaybe)
+import Data.Newtype (class Newtype, unwrap)
 import Data.Show.Generic (genericShow)
-import Data.String (Pattern(..), Replacement(..), replaceAll) as String
+import Data.String (Pattern(..), Replacement(..), replaceAll, split) as String
 import Data.String.CodeUnits (singleton) as CU
 import Data.Tuple.Nested ((/\), type (/\))
 
+import Color (fromHexString) as Color
+
 import StringParser (Parser, ParseError, runParser)
-import StringParser (char, oneOf, regex, eof, try, many, optionMaybe) as SP
+import StringParser (char, oneOf, regex, eof, try, many, many1, optionMaybe) as SP
+
+import Data.Text.Format (Tag(..), Format(..), Url(..), ProgrammingLanguage(..)) as D
+
+import Report.Core (Url(..), ProgrammingLanguage(..))
 
 
 -- | The raw markup source, a plain text is the valid markup as long as it has no `\`, `{` or `}` in it
@@ -65,10 +78,10 @@ data Format
   | Highlight
   | Sub
   | Sup
-  | Link String
+  | Link Url
   | Fg String
   | Bg String
-  | Code (Maybe String)
+  | Code (Maybe ProgrammingLanguage)
 
 derive instance Eq Format
 derive instance Generic Format _
@@ -76,10 +89,11 @@ instance Show Format where show = genericShow
 
 
 data Markup
-  = Text String
+  = Plain String
+  | LineBreak
   | Format Format (Array Markup)
   | Group (Array Markup) -- `{...}` without a command
-  | Command String (Maybe String) (Array (Array Markup)) -- unknown command: name, `[option]`, `{arguments}`
+  | Command String (Maybe String) (NonEmptyArray (Array Markup)) -- unknown command: name, `[option]`, `{arguments}`
 
 derive instance Eq Markup
 derive instance Generic Markup _
@@ -92,7 +106,7 @@ parse (RepMarkup src) = runParser (markupP false <* SP.eof) src
 
 -- | Never fails: when the markup is broken, the whole source is the text
 parse' :: RepMarkup -> Array Markup
-parse' markup@(RepMarkup src) = either (const [ Text src ]) identity $ parse markup
+parse' markup@(RepMarkup src) = either (const [ Plain src ]) identity $ parse markup
 
 
 render :: Array Markup -> RepMarkup
@@ -122,11 +136,12 @@ escape =
 normalize :: Array Markup -> Array Markup
 normalize = Array.foldl add []
   where
-    add acc (Text "") = acc
-    add acc (Text str) =
+    add acc (Plain "") = acc
+    add acc (Plain str) =
       case Array.unsnoc acc of
-        Just { init, last : Text prev } -> Array.snoc init $ Text $ prev <> str
-        _ -> Array.snoc acc $ Text str
+        Just { init, last : Plain prev } -> Array.snoc init $ Plain $ prev <> str
+        _ -> Array.snoc acc $ Plain str
+    add acc LineBreak = Array.snoc acc LineBreak
     add acc (Format f inner) = Array.snoc acc $ Format f $ normalize inner
     add acc (Group inner) = Array.snoc acc $ Group $ normalize inner
     add acc (Command name opt args) = Array.snoc acc $ Command name opt $ normalize <$> args
@@ -136,7 +151,7 @@ normalize = Array.foldl add []
 
 
 -- | The name of the command, its `[option]` and its `{arguments}`
-type RawCommand = { name :: String, option :: Maybe String, args :: Array (Array Markup) }
+type RawCommand = { name :: String, option :: Maybe String, args :: NonEmptyArray (Array Markup) }
 
 
 simpleFormats :: Array (Array String /\ Format)
@@ -153,13 +168,13 @@ simpleFormats =
 
 
 resolve :: RawCommand -> Markup
-resolve cmd@{ name, option, args } =
-  case option, args of
+resolve cmd@{ name, option } =
+  case option, NEA.toArray cmd.args of
     Nothing, [ inner ] | Just format <- lookup name simpleFormats' -> Format format inner
-    Nothing, [ url, inner ] | name == "link" || name == "href" -> Format (Link $ plainText url) inner
+    Nothing, [ url, inner ] | name == "link" || name == "href" -> Format (Link $ Url $ plainText url) inner
     Nothing, [ color, inner ] | name == "fg" || name == "textcolor" -> Format (Fg $ plainText color) inner
     Nothing, [ color, inner ] | name == "bg" || name == "colorbox" -> Format (Bg $ plainText color) inner
-    lang, [ inner ] | name == "code" -> Format (Code lang) inner
+    lang, [ inner ] | name == "code" -> Format (Code $ ProgrammingLanguage <$> lang) inner
     _, _ -> Command cmd.name cmd.option cmd.args
   where
     simpleFormats' = Array.concatMap (\(names /\ format) -> (_ /\ format) <$> names) simpleFormats
@@ -176,13 +191,13 @@ unresolve format inner =
     Highlight -> simple "hl"
     Sub -> simple "sub"
     Sup -> simple "sup"
-    Link url -> withArg "link" url
+    Link (Url url) -> withArg "link" url
     Fg color -> withArg "fg" color
     Bg color -> withArg "bg" color
-    Code lang -> { name : "code", option : lang, args : [ inner ] }
+    Code lang -> { name : "code", option : unwrap <$> lang, args : NEA.singleton inner }
   where
-    simple name = { name, option : Nothing, args : [ inner ] }
-    withArg name arg = { name, option : Nothing, args : [ [ Text arg ], inner ] }
+    simple name = { name, option : Nothing, args : NEA.singleton inner }
+    withArg name arg = { name, option : Nothing, args : NEA.cons' [ Plain arg ] [ inner ] }
 
 
 {- Rendering -}
@@ -190,7 +205,8 @@ unresolve format inner =
 
 renderOne :: Markup -> String
 renderOne = case _ of
-  Text str -> escape str
+  Plain str -> escape str
+  LineBreak -> "\\n"
   Format format inner -> renderCommand $ unresolve format inner
   Group inner -> renderGroup inner
   Command name option args -> renderCommand { name, option, args }
@@ -202,10 +218,66 @@ renderOne = case _ of
 
 plainOne :: Markup -> String
 plainOne = case _ of
-  Text str -> str
+  Plain str -> str
+  LineBreak -> "\n"
   Format _ inner -> plainText inner
   Group inner -> plainText inner
   cmd@(Command _ _ _) -> renderOne cmd
+
+
+{- Conversion to `purescript-doc` -}
+
+
+-- | The newlines (both the explicit and the ones in the source) are `Newline`s,
+-- | unknown commands are `Custom` with the last argument as the content and the other ones as `argN` attributes.
+toTag :: Array Markup -> D.Tag
+toTag markup = joinTags $ Array.concatMap toTags markup
+
+
+-- | `Plain` with newlines and `Group` produce several tags, so that they are joined on the same level
+toTags :: Markup -> Array D.Tag
+toTags = case _ of
+  Plain str ->
+    Array.filter notEmpty
+      $ Array.intersperse D.Newline
+      $ D.Plain <$> String.split (String.Pattern "\n") str
+  LineBreak -> [ D.Newline ]
+  Format format inner -> [ D.Format (toDocFormat format) $ toTag inner ]
+  Group inner -> Array.concatMap toTags inner
+  Command name option args ->
+    Array.singleton $ D.Custom name
+      ( maybe [] (\opt -> [ "option" /\ opt ]) option
+          <> mapWithIndex (\idx arg -> ("arg" <> show (idx + 1)) /\ unwrap (render arg)) (NEA.init args)
+      )
+      $ toTag $ NEA.last args
+  where
+    notEmpty (D.Plain "") = false
+    notEmpty _ = true
+
+
+toDocFormat :: Format -> D.Format
+toDocFormat = case _ of
+  Bold -> D.Bold
+  Italic -> D.Emphasis
+  Underline -> D.Underline
+  Strike -> D.Strikethrough
+  Mono -> D.Monospaced
+  Highlight -> D.Highlight
+  Sub -> D.Sub
+  Sup -> D.Sup
+  Link (Url url) -> D.Link $ D.Url url
+  Fg color -> D.Fg $ toDocColor color
+  Bg color -> D.Bg $ toDocColor color
+  Code lang -> D.Code $ D.ProgrammingLanguage $ fromMaybe "" $ unwrap <$> lang
+  where
+    toDocColor color = maybe (Left color) Right $ Color.fromHexString color
+
+
+joinTags :: Array D.Tag -> D.Tag
+joinTags = case _ of
+  [] -> D.Empty
+  [ one ] -> one
+  many -> D.Join D.Empty many
 
 
 {- Parsing -}
@@ -219,24 +291,27 @@ markupP nested =
 
 itemP :: Boolean -> Parser Markup
 itemP nested =
-  escapedP
-    <|> commandP
+  commandP
+    <|> escapedP
     <|> (Group <$> groupP)
     <|> textP
     <|> backslashP
-    <|> (if nested then empty else Text "}" <$ SP.char '}')
+    <|> (if nested then empty else Plain "}" <$ SP.char '}')
   where
-    escapedP = SP.try $ Text <<< CU.singleton <$> (SP.char '\\' *> SP.oneOf [ '\\', '{', '}' ])
-    textP = Text <$> SP.regex "[^\\\\{}]+"
-    backslashP = Text "\\" <$ SP.char '\\'
+    escapedP = SP.try $ SP.char '\\' *> (lineBreakP <|> Plain <<< CU.singleton <$> SP.oneOf [ '\\', '{', '}' ])
+    lineBreakP = LineBreak <$ SP.char 'n'
+    textP = Plain <$> SP.regex "[^\\\\{}]+"
+    backslashP = Plain "\\" <$ SP.char '\\'
 
 
+-- | `\n` is never a command, so `\n{x}` is a line break followed by a group
 commandP :: Parser Markup
 commandP = SP.try do
   _ <- SP.char '\\'
   name <- SP.regex "[a-zA-Z]+"
+  when (name == "n") $ empty
   option <- SP.optionMaybe $ SP.try $ SP.char '[' *> SP.regex "[^\\]{}\\\\]*" <* SP.char ']'
-  args <- List.toUnfoldable <$> SP.many groupP
+  args <- NEA.fromFoldable1 <$> SP.many1 groupP
   pure $ resolve { name, option, args }
 
 
