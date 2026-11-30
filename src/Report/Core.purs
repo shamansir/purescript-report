@@ -133,16 +133,6 @@ url :: String -> Url
 url = Url
 
 
-newtype ProgrammingLanguage = ProgrammingLanguage String
-
-
-derive instance Newtype ProgrammingLanguage _
-derive newtype instance Eq ProgrammingLanguage
-derive newtype instance Ord ProgrammingLanguage
-instance Show ProgrammingLanguage where
-    show (ProgrammingLanguage str) = "(ProgrammingLanguage " <> show str <> ")"
-
-
 data SMonth
     = Jan
     | Feb
