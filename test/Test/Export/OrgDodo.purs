@@ -60,9 +60,9 @@ spec =
 expectedDhall = """* Astral Chain
 :PROPERTIES:
 :Id: DHL:astral-chain
-:Platform: TODO
-:Playtime: TODO
-:TrackedAt: <2025-08-12>
+:RTB_platform: Switch
+:RTB_playtime: REL. > 40:00:00
+:RTB_trackedAt: DAT. <2025-08-12>
 :END:
 ** File
 :PROPERTIES:

@@ -94,12 +94,9 @@ fromOrg orgStr =
     isSubjectNode :: OrgNode -> Maybe String
     isSubjectNode (OrgNode n) = Object.lookup subjectIdProperty n.properties
 
-    -- `TrackedAt` is written by the export separately from the other tabular values
     subjectTabular :: Object String -> Tabular.Tabular TV.TabularValue
     subjectTabular properties =
-        Tabular.fromArray'
-            $  Array.fromFoldable (Object.lookup "TrackedAt" properties >>= parseOrgDate <#> \date -> { key : "trackedAt", label : "Tracked At", value : TV.date date })
-            <> OrgTabular.tabularEntriesFromProperties properties
+        Tabular.fromArray' $ OrgTabular.tabularEntriesFromProperties properties
 
     collectSubject :: Int -> String -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array OrgNode -> Maybe (subj /\ Array (group /\ Array item))
     collectSubject idx name mbId tabular nodes =

@@ -332,10 +332,15 @@ convertPath path =
     joinWith D.space $ D.text <$> (unwrap <$> unwrap path)
 
 
+-- | `<id> // <content>`, or just `<id>` when the content is the same
 convertTagToDocLine :: RawTag -> Doc Unit
 convertTagToDocLine tag =
-    (D.text $ MbW.toString $ CT.loadRawId {- tagContent -} tag)
-    <> D.space <> D.text "//" <> D.space <> (D.text $ MbW.toString $ CT.tagContent tag)
+    let
+        id = MbW.toString $ CT.loadRawId tag
+        content = MbW.toString $ CT.tagContent tag
+    in
+        if id == content then D.text id
+        else D.text id <> D.space <> D.text "//" <> D.space <> D.text content
 
 
 _atomicDocLines :: AtomicValue -> TriMarker /\ NonEmptyArray (Doc Unit)

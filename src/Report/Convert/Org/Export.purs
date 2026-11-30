@@ -88,10 +88,6 @@ toOrgWith hooks inclRule =
         >>> map subjectTree
         >>> Node.printOrg
     where
-        mbTrackedAt tabular = Array.find (_.tkey >>> (_ == "trackedAt")) tabular <#> _.value >>= case _ of
-            TV.TVAtomic (AV.OnDate sdate) -> Just $ CT.dateToRec sdate
-            _ -> Nothing
-
         docStr :: Doc Unit -> String
         docStr = D.print D.plainText D.fourSpaces
 
@@ -118,12 +114,8 @@ toOrgWith hooks inclRule =
                 # Node.setProperties
                     (Array.catMaybes
                         [ Just $ "Id" /\ unwrap subjectRec.id
-                        , Just $ "Platform" /\ "FOFO"
-                        , Just $ "Playtime" /\ "FOFO"
-                        , mbTrackedAt subjectRec.tabulars <#> \dateRec -> "TrackedAt" /\ docStr (orgDate dateRec)
                         ]
-                    -- `trackedAt` is already written as `TrackedAt`
-                    <> (map docStr <$> _tabularProperties (tabularOf $ Array.filter (_.tkey >>> (_ /= "trackedAt")) subjectRec.tabulars))
+                    <> (map docStr <$> _tabularProperties (tabularOf subjectRec.tabulars))
                     )
 
         groupNode :: Int -> Group -> OrgNode
