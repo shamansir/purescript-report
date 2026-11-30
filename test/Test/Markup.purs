@@ -152,6 +152,41 @@ instance M.MarkupCommand TaskId where
         { name : "task-id", option : if done then Just "done" else Nothing, args : NEA.singleton $ p id }
 
 
+orgTable :: String
+orgTable = """\begin{table}
+    | Name        | Year |
+    |-------------+------|
+    | \b{Doom}    | 1993 |
+    | Quake \| II |      |
+\end{table}"""
+
+
+orgTableAligned :: String
+orgTableAligned = """\begin{table}
+| <l> | <r10>
+| a   | 1
+|-----+-----|
+| b   | 2
+| c   | 3
+\end{table}"""
+
+
+orgTableTwoHeaders :: String
+orgTableTwoHeaders = """\begin{table}
+| A |
+| B |
+|---|
+| c |
+\end{table}"""
+
+
+tableEnvironment :: String
+tableEnvironment = """\begin{table}
+    \head{A}
+    \row{1}
+\end{table}"""
+
+
 spec :: Spec Unit
 spec =
     describe "`.rep` markup" do
@@ -303,6 +338,25 @@ spec =
                 rendersAs tableWithWhitespace
                     (D.Table [ p "Name", p "Year" ] [ [ p "Doom", p "1993" ], [ D.Format D.Emphasis $ p "Quake", p "1996" ] ])
                     """\table{\head{Name}{Year}\row{Doom}{1993}\row{\i{Quake}}{1996}}"""
+
+            it "`org`-like table" do
+                rendersAs orgTable
+                    (D.Table [ p "Name", p "Year" ] [ [ D.Format D.Bold $ p "Doom", p "1993" ], [ p "Quake | II", D.Empty ] ])
+                    """\table{\head{Name}{Year}\row{\b{Doom}}{1993}\row{Quake | II}{}}"""
+
+            it "`org`-like table with the alignment and the optional closing `|`" do
+                orgTableAligned `parsesTo`
+                    D.Table
+                        [ D.Align D.Left $ p "a", D.Align D.Right $ p "1" ]
+                        [ [ D.Align D.Left $ p "b", D.Align D.Right $ p "2" ]
+                        , [ D.Align D.Left $ p "c", D.Align D.Right $ p "3" ]
+                        ]
+
+            it "`org`-like table with several header rows has no header" do
+                orgTableTwoHeaders `parsesTo` D.Table [] [ [ p "A" ], [ p "B" ], [ p "c" ] ]
+
+            it "`\\begin{table}` with `\\head` and `\\row` is still the usual table" do
+                rendersAs tableEnvironment (D.Table [ p "A" ] [ [ p "1" ] ]) """\table{\head{A}\row{1}}"""
 
             it "table without the header" do
                 """\table{\row{a}{b}}""" `roundTrips` D.Table [] [ [ p "a", p "b" ] ]

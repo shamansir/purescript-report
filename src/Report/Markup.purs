@@ -99,6 +99,7 @@ import StringParser (Parser, ParseError, runParser)
 import StringParser (char, string, oneOf, regex, eof, try, many, many1, manyTill, optionMaybe, anyCodePoint) as SP
 
 import Data.Text.Format as D
+import Data.Text.Input.Org.Table (parse) as OrgTable
 
 import Utils.Data.WColor (WColor(..))
 import Utils.Data.WColor (fromText, toText) as WColor
@@ -649,6 +650,7 @@ markupP nested =
 itemP :: Boolean -> Parser (Array Piece)
 itemP nested =
   (Array.singleton <$> rawBlockP)
+    <|> (Array.singleton <$> orgTableP)
     <|> (Array.singleton <$> environmentP)
     <|> (Array.singleton <$> commandP)
     <|> (Array.singleton <$> escapedP)
@@ -727,6 +729,17 @@ rawBlockP = SP.try do
         then D.Code $ D.ProgrammingLanguage $ fromMaybe "" option
         else D.Verbatim
   pure $ Done $ D.Format format raw
+
+
+-- | `\begin{table}`, then the `org`-like table up to `\end{table}`, the cells are parsed as markup;
+-- | when the content is not the `org`-like table, the table is parsed as the usual environment (with `\head` and `\row`)
+orgTableP :: Parser Piece
+orgTableP = SP.try do
+  _ <- SP.string "\\begin{table}"
+  content <- String.fromCodePointArray <<< List.toUnfoldable <$> SP.manyTill SP.anyCodePoint (SP.string "\\end{table}")
+  case OrgTable.parse (parse' <<< RepMarkup) content of
+    Just table -> pure $ Done table
+    Nothing -> empty
 
 
 argP :: Parser (Array Piece)
