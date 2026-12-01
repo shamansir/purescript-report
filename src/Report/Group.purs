@@ -2,6 +2,8 @@ module Report.Group where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), fromPlainText)
+
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Tuple (fst, snd) as Tuple
@@ -33,7 +35,7 @@ import Yoga.JSON (class WriteForeign, class ReadForeign, readImpl)
 
 newtype Group =
     Group
-        { title :: String
+        { title :: RepMarkup
         , path :: GroupPath
         , stats :: Stats
         , tabular :: Tabular TabularValue
@@ -51,7 +53,7 @@ derive newtype instance WriteForeign Group
 -- `tabular` is optional, so that the groups exported before it was introduced can still be read
 instance ReadForeign Group where
     readImpl frgn = do
-        grp <- (readImpl frgn :: _ { title :: String, path :: GroupPath, stats :: Stats, tabular :: Maybe (Tabular TabularValue) })
+        grp <- (readImpl frgn :: _ { title :: RepMarkup, path :: GroupPath, stats :: Stats, tabular :: Maybe (Tabular TabularValue) })
         pure $ Group
             { title : grp.title
             , path : grp.path
@@ -62,16 +64,16 @@ instance ReadForeign Group where
 
 instance Show Group where
     show (Group { title, path }) =
-        title <> " (" <> show path <> ")"
+        unwrap title <> " (" <> show path <> ")"
 
 
 
-mkGroup :: Array PathSegment -> String -> Group
+mkGroup :: Array PathSegment -> RepMarkup -> Group
 mkGroup path title =
     mkGroupWith path title Stats.SYetUnknown
 
 
-mkGroupWith :: Array PathSegment -> String -> Stats -> Group
+mkGroupWith :: Array PathSegment -> RepMarkup -> Stats -> Group
 mkGroupWith path title stats =
     Group
         { title
@@ -89,7 +91,7 @@ rootGroupWith :: Stats -> Group
 rootGroupWith stats =
     mkGroupWith
         [ PathSegment "root" ]
-        "All"
+        (RepMarkup "All")
         stats
 
 
@@ -97,7 +99,7 @@ unknownGroup :: Group
 unknownGroup =
     mkGroupWith
         [ PathSegment "unknown" ]
-        "Unknown"
+        (RepMarkup "Unknown")
         Stats.SYetUnknown
 
 
@@ -122,12 +124,14 @@ type FoldStep = { prevPath :: Array String, prevNames :: Array String, groupChai
 
 
 
+-- | The title is the plain text, it is escaped
 mkg :: Array String -> String -> Group
-mkg path = mkGroup $ wrap <$> path
+mkg path = mkGroup (wrap <$> path) <<< fromPlainText
 
 
+-- | The title is the plain text, it is escaped
 mkgw :: Array String -> String -> Stats -> Group
-mkgw path = mkGroupWith $ wrap <$> path
+mkgw path = mkGroupWith (wrap <$> path) <<< fromPlainText
 
 
 -- TODO: same shortcuts for mkGroup / mkGroupWith
@@ -163,6 +167,7 @@ quickChainP makeName pathArr ( lastId /\ lastName ) =
             Chain.fromNEArray
                 $ NEA.singleton
                 $ mkGroup [ PathSegment lastId ]
+                $ fromPlainText
                 $ makeName [] lastName
     where
         initStep :: String -> String -> FoldStep
@@ -172,6 +177,7 @@ quickChainP makeName pathArr ( lastId /\ lastName ) =
             , groupChain :
                 NEA.singleton
                     $ mkGroup [ PathSegment firstId ]
+                    $ fromPlainText
                     $ makeName [] firstName
             }
         foldF :: FoldStep -> String /\ String -> FoldStep
@@ -179,7 +185,7 @@ quickChainP makeName pathArr ( lastId /\ lastName ) =
             let
                 curPath = Array.snoc prevPath nextId
                 curNames = Array.snoc prevNames nextName
-                curChain = NEA.snoc groupChain (mkGroup (PathSegment <$> curPath) $ makeName prevNames nextName)
+                curChain = NEA.snoc groupChain (mkGroup (PathSegment <$> curPath) $ fromPlainText $ makeName prevNames nextName)
             in
                 { prevPath : curPath
                 , prevNames : curNames
@@ -217,11 +223,11 @@ quickChainP makeName pathArr ( lastId /\ lastName ) =
     -}
 
 
-explode :: Chain Group -> Array (String /\ Array PathSegment)
+explode :: Chain Group -> Array (RepMarkup /\ Array PathSegment)
 explode = Chain.toArray >>> map unwrap >>> map \{ title, path } -> title /\ (wrap <$> GP.pathToArray path)
 
 
-explodeNEA :: Chain Group -> NonEmptyArray (String /\ Array PathSegment)
+explodeNEA :: Chain Group -> NonEmptyArray (RepMarkup /\ Array PathSegment)
 explodeNEA = Chain.toNEArray >>> map unwrap >>> map \{ title, path } -> title /\ (wrap <$> GP.pathToArray path)
 
 
@@ -260,7 +266,7 @@ instance IsGroupable Group RawTag where
             mkGroupLink idx (_ /\ title) =
                 Group
                     { stats : Stats.SYetUnknown
-                    , title
+                    , title : fromPlainText title
                     , path : GP.pathFromArray $ NEA.take (idx + 1) idChain
                     , tabular : Tabular.empty
                     }

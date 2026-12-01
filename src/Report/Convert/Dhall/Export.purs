@@ -84,7 +84,7 @@ toDhall inclRule =
             <> D.break <> D.indent (D.text "T.collapseWith")
             <> brindent2 (
                 [ D.text "{ id = " <> (quote $ unwrap subjectRec.id)
-                , D.text ", name = " <> quote subjectRec.name
+                , D.text ", name = " <> quote (unwrap subjectRec.name)
                 , D.text "}"
                 , case subjectRec.tags of
                     [] -> D.text "([] : List Text)"
@@ -138,7 +138,7 @@ toDhall inclRule =
             let groupRec = unwrap group in
             D.break <> D.break <> D.indent
                 (  (if index == 0 then mempty else D.text "#" <> D.space)
-                <> D.text "T.group" <> D.space <> quote groupRec.title <> D.space <> ilarrayD (quote <$> unwrap <$> unwrap groupRec.path)
+                <> D.text "T.group" <> D.space <> quote (unwrap groupRec.title) <> D.space <> ilarrayD (quote <$> unwrap <$> unwrap groupRec.path)
                 )
                 <> D.break <> D.indent (D.indent $ joinWith D.break $ arrayD $ convertItemRec <$> items)
             -- [ indent <> "( T.group " <> quote groupRec.title <> " " <> ilarray (quote <$> unwrap <$> unwrap groupRec.path)
@@ -149,7 +149,7 @@ toDhall inclRule =
 
         convertItemRec :: ItemRec -> Doc Unit
         convertItemRec itemRec =
-            D.text "T.kv_" <> D.space <> quote itemRec.title <>
+            D.text "T.kv_" <> D.space <> quote (unwrap itemRec.title) <>
                 (case itemRec.tags of
                     RawTags [] -> mempty
                     RawTags tags -> convertTagsInj tags <> D.space
@@ -180,7 +180,7 @@ toDhall inclRule =
             D.SEarnedAt ea ->
                 ea # sdaterec # prefixD "// T.inj/date" # _ol
             D.SDescription desc ->
-                desc # quote # prefixD "// T.inj/det" # _ol
+                unwrap desc # quote # prefixD "// T.inj/det" # _ol
             D.SReference path ->
                 unwrap path
                     # map (unwrap >>> quote)
@@ -262,7 +262,7 @@ _atomicToDhall = case _ of
     Unknown ->     _ol $ D.text "T.v_unk"
     PInt i ->      _ol $ wrapbrkD $ D.text "T.v_i" <+> xint i
     PNumber n ->   _ol $ wrapbrkD $ D.text "T.v_f" <+> D.text (show n)
-    PText text ->  _ol $ wrapbrkD $ D.text "T.v_t" <+> quote text
+    PText text ->  _ol $ wrapbrkD $ D.text "T.v_t" <+> quote (unwrap text)
     ToComplete { done } -> _ol $ wrapbrkD $ D.text $ if done then "T.v_done" else "T.v_none"
     PercentI i ->  _ol $ wrapbrkD $ D.text "T.v_pcti" <+> xint i
     PercentN n ->  _ol $ wrapbrkD $ D.text "T.v_pct" <+> D.text (show n)

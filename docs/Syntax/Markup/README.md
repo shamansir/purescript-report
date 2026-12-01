@@ -40,6 +40,14 @@ Unknown commands, and known ones with unexpected arguments, are kept as `Custom`
 - [Timestamps](timestamps.md): dates, times and scheduling.
 - [Extensions](extensions.md): your own commands.
 
+## Where
+
+The markup is in the names of the subjects, the titles of the groups and the items, the descriptions (`DSC.`) and the text values (`TXT.`, atomic and tabular), they are `RepMarkup` in the code. The ids, the paths and the tags are plain text.
+
+- `.rep`, JSON, Dhall, Smos and the plain text keep the markup as it is.
+- `.org`: the headlines and the properties without the prefix (`Title`) are converted to the inline `org` markup on export (`toOrgInline`) and back on import (`fromOrgInline`): `*bold*`, `/italic/`, `_underline_`, `+strike+`, `=verbatim=`, `~code~`, `[[url][text]]`, `^{sup}`, `_{sub}`; the formatting `org` has no inline markup for is written as its content. The prefixed properties (`RTB_`, `RAV_`, `RDC_`) keep the markup as it is, as in `.rep`.
+- The helpers that take `String` (`Q.Item.mk`, `Group.mkg`, `TabularValue.str`, the `ToTabularValue String` instance, ...) treat it as the plain text and escape it with `fromPlainText`; use `RepMarkup` directly when it is the markup.
+
 ## Plain text
 
 `Report.Markup.toPlainText` strips the formatting (for search, sorting and slugs), and `fromPlainText` escapes text so that it is read back exactly.

@@ -2,6 +2,8 @@ module Report.Decorators.Q.Suffix where
 
 import Prelude
 
+import Report.Markup (RepMarkup, fromPlainText)
+
 import Report.Core as CT
 import Report.Decorators.Task (TaskP(..)) as T
 import Report.Decorators.Progress (Progress(..), Levels(..)) as P
@@ -12,8 +14,13 @@ import Report.Decorator (Decorator(..))
 
 
 
+-- | The plain text, it is escaped
 text :: String -> Decorator
-text = SProgress <<< P.AV <<< P.PText
+text = markup <<< fromPlainText
+
+
+markup :: RepMarkup -> Decorator
+markup = SProgress <<< P.AV <<< P.PText
 
 
 num :: Number -> Decorator
@@ -171,8 +178,9 @@ earnedAt :: CT.SDateRec -> Decorator
 earnedAt = SEarnedAt <<< CT.dateFromRec
 
 
+-- | The plain text, it is escaped
 details :: String -> Decorator
-details = SDescription
+details = SDescription <<< fromPlainText
 
 
 self_ref :: GroupPath -> Decorator

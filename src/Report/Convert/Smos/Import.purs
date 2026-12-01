@@ -2,6 +2,8 @@ module Report.Convert.Smos.Import where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), toPlainText)
+
 import Foreign (Foreign, F)
 
 import Data.Maybe (Maybe(..), maybe, fromMaybe, isNothing, isJust)
@@ -72,11 +74,11 @@ fromSmos yamlStr =
                 otherTrees = Array.filter (isSubjectTree >>> isNothing) forest
                 defaultSubject =
                     if Array.null otherTrees && not (Array.null subjectTrees) then []
-                    else [ collectSubject 0 "Smos" Nothing Tabular.empty otherTrees ]
+                    else [ collectSubject 0 (RepMarkup "Smos") Nothing Tabular.empty otherTrees ]
                 subjects =
                     Array.mapWithIndex
                         (\idx (SmosTree { entry : SmosEntry e, forest : mbChildren }) ->
-                            collectSubject (idx + Array.length defaultSubject) e.header
+                            collectSubject (idx + Array.length defaultSubject) (RepMarkup e.header)
                                 (isSubjectTree (SmosTree { entry : SmosEntry e, forest : mbChildren }) <#> Impl.SubjectId)
                                 (maybe Tabular.empty OrgTabular.tabularFromProperties e.properties)
                                 (fromMaybe [] mbChildren)
@@ -88,9 +90,9 @@ fromSmos yamlStr =
         isSubjectTree :: SmosTree -> Maybe String
         isSubjectTree (SmosTree { entry : SmosEntry e }) = e.properties >>= Object.lookup subjectIdProperty
 
-        collectSubject :: Int -> String -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array SmosTree -> Maybe (subj /\ Array (group /\ Array item))
+        collectSubject :: Int -> RepMarkup -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array SmosTree -> Maybe (subj /\ Array (group /\ Array item))
         collectSubject idx name mbId tabular forest =
-            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name mbId
+            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx (toPlainText name) mbId
             >>= \subjId ->
             convertSubject   @subj_id @subj_tag @item_tag @subj @group @item @x
                     (Impl.Subject
@@ -113,7 +115,7 @@ fromSmos yamlStr =
                             group =
                                 Group
                                     { path: GP.pathFromArray ["_root"]
-                                    , title: "_root"
+                                    , title: RepMarkup "_root"
                                     , stats: Stats.SYetUnknown, tabular: Tabular.empty
                                     }
                         in
@@ -124,13 +126,13 @@ fromSmos yamlStr =
 
         collectBranch :: Array String -> SmosTree -> Array (group /\ Array item)
         collectBranch parentPath (SmosTree { entry: SmosEntry e, forest: mbChildren }) =
-            let myPath   = parentPath <> [ e.header ]
+            let myPath   = parentPath <> [ toPlainText $ RepMarkup e.header ]
                 children = fromMaybe [] mbChildren
                 leaves   = Array.filter isLeafTree children
                 branches = Array.filter (not <<< isLeafTree) children
             in Array.catMaybes
                 [ convertGroup @subj_id @subj_tag @item_tag @subj @group @item @x
-                      (Group { path: GP.pathFromArray myPath, title: e.header, stats: Stats.SYetUnknown, tabular: maybe Tabular.empty OrgTabular.tabularFromProperties e.properties })
+                      (Group { path: GP.pathFromArray myPath, title: RepMarkup e.header, stats: Stats.SYetUnknown, tabular: maybe Tabular.empty OrgTabular.tabularFromProperties e.properties })
                       <#> \g -> g /\ Array.catMaybes (collectItem <$> leaves)
                 ]
               <> Array.concatMap (collectBranch myPath) branches
@@ -143,7 +145,7 @@ fromSmos yamlStr =
                 decorators = Decorators.fromArray' $ Array.catMaybes
                     [ mbTask     <#> Dec.PTask
                     , mbEarnedAt <#> Dec.SEarnedAt
-                    , e.contents <#> Dec.SDescription
+                    , e.contents <#> RepMarkup >>> Dec.SDescription
                     ]
                 timestamps = fromMaybe Object.empty e.timestamps
                 tsEntries = Array.mapMaybe
@@ -155,7 +157,7 @@ fromSmos yamlStr =
                 rawTags   = Array.catMaybes $ Parser.parseTag <$> fromMaybe [] e.tags
             in convertItem @subj_id @subj_tag @item_tag @subj @group @item @x $
                 Impl.Item
-                    { title      : e.header
+                    { title      : RepMarkup e.header
                     , decorators : decorators
                     , tabular    : tabular
                     , tags       :

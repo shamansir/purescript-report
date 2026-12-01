@@ -2,6 +2,8 @@ module Report.Impl.Q.Subject where
 
 import Prelude
 
+import Report.Markup (fromPlainText)
+
 import Data.Newtype (wrap, unwrap)
 import Data.Tuple.Nested ((/\), type (/\))
 
@@ -11,8 +13,9 @@ import Report.Decorators.Tabular.TabularValue
 import Report.Decorators.Stats
 
 
+-- | The name is the plain text, it is escaped
 mk :: forall subj_id subj_tag. subj_id -> String -> Subject subj_id subj_tag
-mk = init
+mk subjId = init subjId <<< fromPlainText
 
 
 tags :: forall subj_id subj_tag. Array subj_tag -> Subject subj_id subj_tag -> Subject subj_id subj_tag

@@ -2,6 +2,8 @@ module Report.Convert.Text.Decorator where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Prelude
 
 import Data.Maybe (Maybe(..))
@@ -29,7 +31,7 @@ encodeDecorator s = case s of
     SEarnedAt sdate ->
         KEarnedAt /\ (CT.EncodedValue $ PEnc.encodeDate sdate)
     SDescription desc ->
-        KDescription /\ CT.EncodedValue desc
+        KDescription /\ CT.EncodedValue ((\(RepMarkup str) -> str) desc)
     SReference gpath ->
         KReference /\ (CT.EncodedValue $ GP.encode gpath)
     SJoinReference gpath ->
@@ -54,7 +56,7 @@ decodeDecorator key encVal@(CT.EncodedValue evStr) = case key of
         PEnc.decodeDate evStr
             <#> SEarnedAt
     KDescription ->
-        Just $ SDescription evStr
+        Just $ SDescription $ RepMarkup evStr
     KReference ->
         GP.decode evStr <#> SReference
     KJoinReference ->

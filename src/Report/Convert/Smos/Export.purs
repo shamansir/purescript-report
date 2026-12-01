@@ -111,7 +111,7 @@ toSmosWith hooks inclRule =
             let subjectRec = unwrap subject
                 properties = Array.mapMaybe tabularToProperty subjectRec.tabulars
             in SmosEntry
-                { header       : subjectRec.name
+                { header       : unwrap subjectRec.name
                 , contents     : Nothing
                 , timestamps   : Nothing
                 , properties   : Just $ Object.fromFoldable $ Tuple "id" (unwrap subjectRec.id) : properties
@@ -134,7 +134,7 @@ toSmosWith hooks inclRule =
                 -- the values which were not written as timestamps
                 properties = Array.mapMaybe tabularToProperty $ Array.filter (tabularToTimestamp >>> isNothing) tabulars
             in SmosEntry
-                { header       : grpRec.title
+                { header       : unwrap grpRec.title
                 , contents     : Nothing
                 , timestamps   : nonEmptyObject $ tabularTimestamps tabulars
                 , properties   : Just $ Object.fromFoldable $ Tuple "path" (GroupPath.encode grpRec.path) : properties
@@ -159,9 +159,9 @@ toSmosWith hooks inclRule =
             let tagStrs       = (Chain.toString <<< CT.loadRawId) <$> unwrap itemRec.tags
                 mbDescription = findDecorator @D.Decorator itemRec.decorators "DESC"
             in SmosEntry
-                { header       : itemRec.title
+                { header       : unwrap itemRec.title
                 , contents     : case mbDescription of
-                    Just (D.SDescription desc) -> Just desc
+                    Just (D.SDescription desc) -> Just $ unwrap desc
                     _                          -> Nothing
                 , timestamps   : nonEmptyObject $ tabularTimestamps itemRec.tabulars
                 -- the values which were not written as timestamps

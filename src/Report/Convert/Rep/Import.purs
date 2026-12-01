@@ -2,6 +2,8 @@ module Report.Convert.Rep.Import where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), toPlainText)
+
 import Data.Maybe (Maybe(..), maybe)
 import Data.Either (Either(..))
 import Data.FunctorWithIndex (mapWithIndex)
@@ -54,10 +56,10 @@ fromRepToImpl :: forall @subj_id. (Int -> SubjectName -> Maybe SubjectId -> Mayb
 fromRepToImpl nameToSubjIdF = fromRepP >>> map (mapWithIndex tryConvertSubj >>> Array.catMaybes >>> Report.build)
   where
     tryConvertSubj idx subjRec =
-        nameToSubjIdF idx subjRec.name subjRec.id <#> \subjId ->
+        nameToSubjIdF idx (toPlainText $ RepMarkup subjRec.name) subjRec.id <#> \subjId ->
         Impl.Subject
         { id : subjId
-        , name : subjRec.name
+        , name : RepMarkup subjRec.name
         , stats : Stats.defaultStats
         , tabular : Tabular $ Array.catMaybes $ _.parsed <$> subjRec.tabulars
         , tags : subjRec.tags
@@ -68,14 +70,14 @@ fromRepToImpl nameToSubjIdF = fromRepP >>> map (mapWithIndex tryConvertSubj >>> 
         Group
         { path : GP.path groupRec.path
         , stats : Stats.defaultStats
-        , title : groupRec.title
+        , title : RepMarkup groupRec.title
         , tabular : Tabular $ Array.catMaybes $ _.parsed <$> Array.filter (not <<< isGeneratedGroupTabular) groupRec.tabulars
         }
         /\
         (convertItem groupRec <$> groupRec.items)
     convertItem groupRec itemRec =
         Impl.Item
-        { title : itemRec.title
+        { title : RepMarkup itemRec.title
         , decorators : Decorators.fromArray $ Array.catMaybes $ map convertDecorator <$> _.parsed <$> itemRec.decorators
         , tags : Tags itemRec.tags
         , tabular : Tabular $ Array.catMaybes $ _.parsed <$> itemRec.tabulars

@@ -120,22 +120,22 @@ spec =
                                     Nothing -> A.fail "No groups"
                                     Just (_ /\ items) -> do
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Fix login bug"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Fix login bug"
                                             Nothing -> A.fail "No first item"
                                         case Array.index items 1 of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Write tests"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Write tests"
                                             Nothing -> A.fail "No second item"
                                 case Array.index groups 1 of
                                     Nothing -> A.fail "No Backlog group"
                                     Just (_ /\ items) ->
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Refactor auth module"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Refactor auth module"
                                             Nothing -> A.fail "No item in Backlog"
                                 case Array.index groups 2 of
                                     Nothing -> A.fail "No Personal group"
                                     Just (_ /\ items) ->
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Learn PureScript"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Learn PureScript"
                                             Nothing -> A.fail "No item in Personal"
 
             it "reads task states from heading keyword" do
@@ -258,7 +258,7 @@ spec =
                                     Just (Dec.SProgress (AV (AV.RelTime CT.RMoreThan { hrs }))) -> hrs `A.shouldEqual` 40
                                     _ -> A.fail "Expected `RAV_RELTIME` to be read as `RelTime`"
                                 case Dec.get Dec.KDescription item.decorators of
-                                    Just (Dec.SDescription desc) -> desc `A.shouldEqual` "Some details"
+                                    Just (Dec.SDescription desc) -> unwrap desc `A.shouldEqual` "Some details"
                                     _ -> A.fail "Expected `RDC_DESCRIPTION` to be read as a decorator"
                                 case Dec.get Dec.KTask item.decorators of
                                     Just (Dec.PTask task) -> task `A.shouldEqual` TTodo -- from the heading, not from the `rdc_task` property

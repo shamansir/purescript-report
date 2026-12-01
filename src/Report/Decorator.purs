@@ -2,6 +2,8 @@ module Report.Decorator where
 
 import Prelude
 
+import Report.Markup (RepMarkup)
+
 import Data.Generic.Rep (class Generic)
 
 import Foreign (Foreign, F)
@@ -37,7 +39,7 @@ data Decorator
     | PTask TaskP
     | SProgress P.Progress
     | SEarnedAt CT.SDate
-    | SDescription String
+    | SDescription RepMarkup
     | SReference GP.GroupPath
     | SJoinReference GP.GroupPath
     -- | STags (Tags t)
@@ -349,7 +351,7 @@ getEarnedAt sfx = get KEarnedAt sfx >>= case _ of
     _ -> Nothing
 
 
-getDescription :: Decorators -> Maybe String
+getDescription :: Decorators -> Maybe RepMarkup
 getDescription sfx = get KDescription sfx >>= case _ of
     SDescription desc -> Just desc
     _ -> Nothing

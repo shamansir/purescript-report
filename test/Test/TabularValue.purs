@@ -2,6 +2,9 @@ module Test.TabularValue where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+import Data.Newtype (unwrap)
+
 import Data.Array as Array
 import Data.Maybe (Maybe(..), maybe)
 import Data.Either (Either(..))
@@ -46,7 +49,7 @@ table :: Tabular.Tabular AtomicValue
 table =
     Tabular.fromArray'
         [ { key : "count", label : "Count", value : PInt 3 }
-        , { key : "name", label : "Full Name", value : PText "Some name" }
+        , { key : "name", label : "Full Name", value : PText (RepMarkup "Some name") }
         , { key : "when", label : "When", value : OnDate $ AV.date 1 2 2024 }
         , { key : "rel", label : "Relation", value : RelInt CT.REqual 5 }
         ]
@@ -74,17 +77,17 @@ samples :: Array TabularValue
 samples =
     (TVAtomic <$> AV.samples)
     <>
-    [ TVAtomic $ PText "first line\nsecond line"
-    , TVAtomic $ PText ""
-    , TVValues [ PInt 1, PText "a", PText "+++ 2", AV.date 1 1 2020 # OnDate ]
+    [ TVAtomic $ PText (RepMarkup "first line\nsecond line")
+    , TVAtomic $ PText (RepMarkup "")
+    , TVValues [ PInt 1, PText (RepMarkup "a"), PText (RepMarkup "+++ 2"), AV.date 1 1 2020 # OnDate ]
     , TVValues []
-    , TVValuesNest [ [ PInt 1, PInt 2 ], [ PText "x" ], [] ]
+    , TVValuesNest [ [ PInt 1, PInt 2 ], [ PText (RepMarkup "x") ], [] ]
     , TVValuesNest []
     , TVTabulars [ table, emptyTable, table ]
     , TVTabulars []
-    , TVPair (TVAtomic $ PInt 1) (TVValues [ PText "a", PText "b" ])
+    , TVPair (TVAtomic $ PInt 1) (TVValues [ PText (RepMarkup "a"), PText (RepMarkup "b") ])
     , TVPair (TVPair (TVTabulars [ table ]) (TVLogbook logbook)) (TVValuesNest [ [ PInt 7 ] ])
-    , TVTabularsNest { direct : [ table ], parts : [ PInt 5 /\ [ table, emptyTable ], PText "part" /\ [] ] }
+    , TVTabularsNest { direct : [ table ], parts : [ PInt 5 /\ [ table, emptyTable ], PText (RepMarkup "part") /\ [] ] }
     , TVTabularsNest { direct : [], parts : [] }
     , TVLogbook logbook
     , TVLogbook $ Logbook []
@@ -103,7 +106,7 @@ sampleReport =
     build
         [ Impl.Subject
             { id : Impl.SubjectId "subj"
-            , name : "Subject"
+            , name : RepMarkup "Subject"
             , stats : Stats.defaultStats
             , tabular : Tabular.fromArray' (unwrapItem <$> samplesTabular)
             , tags : []
@@ -112,7 +115,7 @@ sampleReport =
             [ Group.setTabular (Tabular.fromArray' (unwrapItem <$> samplesTabular)) (Group.mkg [ "group" ] "Group")
               /\
                 [ Impl.Item
-                    { title : "Item"
+                    { title : RepMarkup "Item"
                     , decorators : Decorators.empty
                     , tags : Tags.Tags ([] :: Array RawTag)
                     , tabular : Tabular.fromArray' (unwrapItem <$> samplesTabular)
@@ -121,7 +124,7 @@ sampleReport =
             , Group.mkg [ "group", "nested" ] "Nested Group"
               /\
                 [ Impl.Item
-                    { title : "Nested Item"
+                    { title : RepMarkup "Nested Item"
                     , decorators : Decorators.empty
                     , tags : Tags.Tags ([] :: Array RawTag)
                     , tabular : Tabular.fromArray' (unwrapItem <$> samplesTabular)
@@ -154,9 +157,9 @@ tabularCameBack place results =
 decoratorSamples :: Array Dec.Decorator
 decoratorSamples =
     AV.decoratorSamples <>
-    [ Dec.SDescription "first line\nsecond line\n\nfourth line"
-    , Dec.SDescription ""
-    , Dec.SProgress $ AV $ PText "first line\nsecond line"
+    [ Dec.SDescription (RepMarkup "first line\nsecond line\n\nfourth line")
+    , Dec.SDescription (RepMarkup "")
+    , Dec.SProgress $ AV $ PText (RepMarkup "first line\nsecond line")
     , Dec.SProgress $ AV $ Error "first line\nsecond line"
     , Dec.SProgress $ LS $ LevelsI { reached : 20, levels : [ { maximum : 10, name : "first", date : Just $ rec 1 2 2024 }, { maximum : 30, name : "second", date : Nothing } ] }
     , Dec.SProgress $ LS $ LevelsI { reached : 0, levels : [] }
@@ -175,7 +178,7 @@ decoratorsReport =
     build
         [ Impl.Subject
             { id : Impl.SubjectId "subj"
-            , name : "Subject"
+            , name : RepMarkup "Subject"
             , stats : Stats.defaultStats
             , tabular : Tabular.fromArray' []
             , tags : []
@@ -185,7 +188,7 @@ decoratorsReport =
               /\
                 mapWithIndex
                     (\idx decorator -> Impl.Item
-                        { title : "Item " <> show idx
+                        { title : RepMarkup $ "Item " <> show idx
                         , decorators : Decorators.fromArray' [ decorator ]
                         , tags : Tags.Tags ([] :: Array RawTag)
                         , tabular : Tabular.fromArray' []
@@ -200,13 +203,13 @@ decoratorsReport =
 propertySamples :: Array AtomicValue
 propertySamples =
     AV.samples <>
-    [ PText "first line\nsecond line\n\nfourth line"
-    , PText ""
-    , PText "plain text"
-    , PText "ABC. looks like a marker"
-    , PText "TXT. starts with the text marker"
-    , PText "ABC."
-    , PText "+++ 2"
+    [ PText (RepMarkup "first line\nsecond line\n\nfourth line")
+    , PText (RepMarkup "")
+    , PText (RepMarkup "plain text")
+    , PText (RepMarkup "ABC. looks like a marker")
+    , PText (RepMarkup "TXT. starts with the text marker")
+    , PText (RepMarkup "ABC.")
+    , PText (RepMarkup "+++ 2")
     ]
 
 
@@ -225,7 +228,7 @@ propertiesReport =
     build
         [ Impl.Subject
             { id : Impl.SubjectId "subj"
-            , name : "Subject"
+            , name : RepMarkup "Subject"
             , stats : Stats.defaultStats
             , tabular : propertySamplesTabular
             , tags : []
@@ -234,7 +237,7 @@ propertiesReport =
             [ Group.setTabular propertySamplesTabular (Group.mkg [ "group" ] "Group")
               /\
                 [ Impl.Item
-                    { title : "Item"
+                    { title : RepMarkup "Item"
                     , decorators : Decorators.empty
                     , tags : Tags.Tags ([] :: Array RawTag)
                     , tabular : propertySamplesTabular
@@ -252,9 +255,9 @@ propertiesCameBack expect exported = case _ of
         let
             groups = Array.concat $ unfold report <#> \(_ /\ groupsWithItems) -> groupsWithItems
             mbSubjectTabular = Array.head (unfold report) <#> \(Impl.Subject subj /\ _) -> Tabular.items subj.tabular
-            mbGroup = Array.find (\(Group group /\ _) -> group.title == "Group") groups
+            mbGroup = Array.find (\(Group group /\ _) -> unwrap group.title == "Group") groups
             mbGroupTabular = mbGroup <#> \(Group group /\ _) -> Tabular.items group.tabular
-            mbItemTabular = mbGroup >>= \(_ /\ theItems) -> Array.find (\(Impl.Item i) -> i.title == "Item") theItems <#> \(Impl.Item i) -> Tabular.items i.tabular
+            mbItemTabular = mbGroup >>= \(_ /\ theItems) -> Array.find (\(Impl.Item i) -> unwrap i.title == "Item") theItems <#> \(Impl.Item i) -> Tabular.items i.tabular
             check place results idx sample =
                 let expected = TVAtomic $ expect sample
                     key = propertySampleKey idx
@@ -275,7 +278,7 @@ propertiesCameBack expect exported = case _ of
 
 firstLineOnly :: AtomicValue -> AtomicValue
 firstLineOnly = case _ of
-    PText text -> PText $ maybe "" NEA.head $ NEA.fromArray $ String.split (String.Pattern "\n") text
+    PText (RepMarkup text) -> PText $ RepMarkup $ maybe "" NEA.head $ NEA.fromArray $ String.split (String.Pattern "\n") text
     other -> other
 
 
@@ -329,8 +332,8 @@ spec = do
                         subjectsWithGroups = unfold report
                         subjectsTabulars = subjectsWithGroups <#> \(Impl.Subject subj /\ _) -> "subject" /\ Tabular.items subj.tabular
                         groups = Array.concat $ subjectsWithGroups <#> \(_ /\ groupsWithItems) -> groupsWithItems
-                        groupsTabulars = groups <#> \(Group group /\ _) -> ("group " <> group.title) /\ Tabular.items group.tabular
-                        itemsTabulars = Array.concat $ groups <#> \(_ /\ theItems) -> theItems <#> \(Impl.Item item) -> ("item " <> item.title) /\ Tabular.items item.tabular
+                        groupsTabulars = groups <#> \(Group group /\ _) -> ("group " <> unwrap group.title) /\ Tabular.items group.tabular
+                        itemsTabulars = Array.concat $ groups <#> \(_ /\ theItems) -> theItems <#> \(Impl.Item item) -> ("item " <> unwrap item.title) /\ Tabular.items item.tabular
                         -- the nested group has no tabular values
                         expected = subjectsTabulars <> Array.filter (\(place /\ _) -> place /= "group Nested Group") groupsTabulars <> itemsTabulars
                     in

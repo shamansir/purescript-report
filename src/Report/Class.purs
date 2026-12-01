@@ -2,6 +2,8 @@ module Report.Class where
 
 import Prelude
 
+import Report.Markup (RepMarkup)
+
 import Foreign (Foreign, F, fail, ForeignError(..))
 
 import Data.Maybe (Maybe(..))
@@ -39,11 +41,11 @@ class HasStats a where
 
 
 class IsItem a where
-    i_title :: a -> String
+    i_title :: a -> RepMarkup
 
 
 class IsGroup a where
-    g_title :: a -> String
+    g_title :: a -> RepMarkup
     g_path :: a -> S.GroupPath
 
 
@@ -52,7 +54,7 @@ class (ConvertFrom String i, ConvertTo String i) <= IsSubjectId i a where
 
 
 class IsSubjectId i a <= IsSubject i a where
-    s_name :: a -> String
+    s_name :: a -> RepMarkup
 
 
 type TagColors =

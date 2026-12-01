@@ -48,7 +48,7 @@
               spagoYaml = ./spago.yaml;
               spagoLock = ./spago.lock;
               src = ./.;
-              version = "0.1.0";
+              version = "0.2.0";
               nativeBuildInputs = buildDependencies ++ [
                 # Additional build-specific dependencies if needed
                 # nixpkgs_24_11.libtinfo

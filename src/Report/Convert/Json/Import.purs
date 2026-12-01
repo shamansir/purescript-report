@@ -2,6 +2,8 @@ module Report.Convert.Json.Import where
 
 import Prelude
 
+import Report.Markup (toPlainText)
+
 import Data.Maybe (Maybe(..))
 import Data.Newtype (unwrap, wrap)
 import Data.Tuple.Nested ((/\), type (/\))
@@ -49,7 +51,7 @@ fromJson jsonStr =
         jsonConvertItem = convertItem @subj_id @subj_tag @item_tag @subj @group @item @x <<< jsonAdaptItem
         jsonAdaptSubject :: Int -> SubjectRec -> Maybe (Impl.Subject subj_id subj_tag)
         jsonAdaptSubject idx subjectRec =
-            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx subjectRec.name (Just subjectRec.id)
+            convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx (toPlainText subjectRec.name) (Just subjectRec.id)
             <#> \subjId ->
                 Impl.Subject
                     { name    : subjectRec.name

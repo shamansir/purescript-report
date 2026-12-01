@@ -2,6 +2,9 @@ module Report.Convert.Text.Decorators.Progress where
 
 import Prelude
 
+import Data.Newtype (unwrap) as NT
+import Report.Markup (RepMarkup(..))
+
 import Data.Array.NonEmpty (fromArray, toArray) as NEA
 import Data.Int (fromString) as Int
 import Data.Maybe (Maybe(..), isJust)
@@ -83,7 +86,7 @@ _encodeAtomic = CT.EncodedValue <<< case _ of
     Unknown -> ""
     PInt i -> show i
     PNumber n -> show n
-    PText text -> text
+    PText text -> NT.unwrap text
     PBoolean b -> if b then "true" else "false"
     PYear y -> show y
     PID id -> show id
@@ -154,7 +157,7 @@ _decodeAtomicByTag avTag (CT.EncodedValue evStr) = case avTag of
     AVTUnknown -> Just Unknown
     AVTPInt -> PInt <$> Int.fromString evStr
     AVTPNumber -> PNumber <$> Number.fromString evStr
-    AVTPText -> Just $ PText evStr
+    AVTPText -> Just $ PText $ RepMarkup evStr
     AVTPBoolean -> case evStr of
         "true" -> Just $ PBoolean true
         "false" -> Just $ PBoolean false

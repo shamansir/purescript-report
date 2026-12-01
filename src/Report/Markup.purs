@@ -7,6 +7,8 @@ module Report.Markup
   , plainText
   , fromPlainText
   , escape
+  , toOrgInline
+  , fromOrgInline
   , Command
   , class MarkupCommand, fromCommand, toCommand
   , commandToTag
@@ -98,8 +100,14 @@ import Data.Tuple.Nested ((/\), type (/\))
 import StringParser (Parser, ParseError, runParser)
 import StringParser (char, string, oneOf, regex, eof, try, many, many1, manyTill, optionMaybe, anyCodePoint) as SP
 
+import Yoga.JSON (class ReadForeign, class WriteForeign)
+import Data.Argonaut.Decode (class DecodeJson)
+import Data.Argonaut.Encode (class EncodeJson)
+
 import Data.Text.Format as D
 import Data.Text.Input.Org.Table (parse) as OrgTable
+import Data.Text.Input.Org.Inline (parse) as OrgInline
+import Data.Text.Output.Org.Inline (render) as OrgInline
 
 import Utils.Data.WColor (WColor(..))
 import Utils.Data.WColor (fromText, toText) as WColor
@@ -111,6 +119,12 @@ newtype RepMarkup = RepMarkup String
 derive instance Newtype RepMarkup _
 derive newtype instance Eq RepMarkup
 derive newtype instance Ord RepMarkup
+derive newtype instance Semigroup RepMarkup
+derive newtype instance Monoid RepMarkup
+derive newtype instance ReadForeign RepMarkup
+derive newtype instance WriteForeign RepMarkup
+derive newtype instance EncodeJson RepMarkup
+derive newtype instance DecodeJson RepMarkup
 instance Show RepMarkup where
   show (RepMarkup src) = "(RepMarkup " <> show src <> ")"
 
@@ -134,6 +148,17 @@ toPlainText = plainText <<< parse'
 
 fromPlainText :: String -> RepMarkup
 fromPlainText = RepMarkup <<< escape
+
+
+-- | The single line of the inline `org` markup, as in the headlines and the property values;
+-- | the formatting which has no inline `org` markup is written as its content
+toOrgInline :: RepMarkup -> String
+toOrgInline = OrgInline.render <<< parse'
+
+
+-- | The inline `org` markup (`*bold*`, `/italic/`, `[[url][text]]`, ...) as the markup
+fromOrgInline :: String -> RepMarkup
+fromOrgInline = render <<< OrgInline.parse
 
 
 -- | Escapes the special characters and the newlines

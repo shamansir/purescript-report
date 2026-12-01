@@ -2,6 +2,8 @@ module Report.Convert.Types where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Foreign (Foreign)
 import Foreign (ForeignError, renderForeignError) as F
 
@@ -35,7 +37,7 @@ import Report.Convert.Keyed (class EncodableKey)
 
 
 type SubjectRec =
-    { name :: String
+    { name :: RepMarkup
     , id :: Impl.SubjectId
     , stats :: Stats
     -- , trackedAt :: Maybe DateRec -- TODO
@@ -46,7 +48,7 @@ type SubjectRec =
 
 
 type ItemRec =
-    { title :: String
+    { title :: RepMarkup
     , decorators :: Array DecoratorRec
     , tabulars :: Array TabularRec
     , tags :: RawTags
@@ -142,7 +144,7 @@ data UnitSubject = US
 derive instance Eq UnitSubject
 instance Show UnitSubject where show = const "subj"
 instance IsSubjectId String  UnitSubject where s_id      = const "subj"
-instance IsSubject   String  UnitSubject where s_name    = const "Subject"
+instance IsSubject   String  UnitSubject where s_name    = const $ RepMarkup "Subject"
 instance HasTags     UnitTag UnitSubject where i_tags    = const []
 instance HasTabular          UnitSubject where i_tabular = const Tabular.empty
 instance HasStats            UnitSubject where i_stats   = const ST.SNotRelevant

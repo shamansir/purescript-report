@@ -120,22 +120,22 @@ spec =
                                     Nothing -> A.fail "No groups"
                                     Just (_ /\ items) -> do
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Fix login bug"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Fix login bug"
                                             Nothing -> A.fail "No first item"
                                         case Array.index items 1 of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Write tests"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Write tests"
                                             Nothing -> A.fail "No second item"
                                 case Array.index groups 1 of
                                     Nothing -> A.fail "No Backlog group"
                                     Just (_ /\ items) ->
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Refactor auth module"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Refactor auth module"
                                             Nothing -> A.fail "No item in Backlog"
                                 case Array.index groups 2 of
                                     Nothing -> A.fail "No Personal group"
                                     Just (_ /\ items) ->
                                         case Array.head items of
-                                            Just (Impl.Item i) -> i.title `A.shouldEqual` "Learn PureScript"
+                                            Just (Impl.Item i) -> unwrap i.title `A.shouldEqual` "Learn PureScript"
                                             Nothing -> A.fail "No item in Personal"
 
             it "reads task states from state-history" do
@@ -213,7 +213,7 @@ spec =
                                             Just (Impl.Item item) ->
                                                 case Dec.get Dec.KDescription item.decorators of
                                                     Just (Dec.SDescription desc) ->
-                                                        desc `A.shouldEqual` "This is a known login issue"
+                                                        unwrap desc `A.shouldEqual` "This is a known login issue"
                                                     _ -> A.fail "Expected SDescription for Fix login bug"
 
             it "reads state-history time into earned-at decorator" do

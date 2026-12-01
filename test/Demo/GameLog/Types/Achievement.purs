@@ -2,6 +2,8 @@ module GameLog.Types.Achievement where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), fromPlainText)
+
 import Data.Maybe (Maybe(..))
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Int (toNumber) as Int
@@ -236,7 +238,7 @@ instance IsSortable TagKind Tag where
 
 instance IsGroupable Group Tag where
     t_group :: Tag -> Maybe (Chain Group)
-    t_group = tagContent >>> map (\tag -> mkGroup [ PathSegment tag ] $ "#" <> tag) >>> Just -- TODO: use Group.cg constructors?
+    t_group = tagContent >>> map (\tag -> mkGroup [ PathSegment tag ] $ fromPlainText $ "#" <> tag) >>> Just -- TODO: use Group.cg constructors?
 
 
 loadDecorators :: Achievement -> Decorators
@@ -252,7 +254,7 @@ loadDecorators = unwrap >>> \achRec ->
         Nothing -> identity
        )
     # (case achRec.mbDescription of
-        Just descr -> Decorators.put $ Dec.SDescription descr
+        Just descr -> Decorators.put $ Dec.SDescription $ RepMarkup descr
         Nothing -> identity
        )
 
@@ -270,7 +272,7 @@ applyDecorators decorators = with \achRec ->
         applyDecorator acc (key /\ decorator) = case decorator of
             Dec.SProgress prog -> acc { progress = prog }
             Dec.SEarnedAt sdate -> acc { mbEarnedAt = Just sdate }
-            Dec.SDescription descr -> acc { mbDescription = Just descr }
+            Dec.SDescription descr -> acc { mbDescription = Just $ unwrap descr }
             Dec.SReference gpath -> acc { mbReference = Just gpath }
             Dec.SJoinReference gpath -> acc
             Dec.PRating _ -> acc
@@ -284,7 +286,8 @@ applyTags tags = with \achRec ->
 
 
 instance IsItem Achievement where
-    i_title = unwrap >>> \achRec -> case achRec.mbTitle of
+    -- the texts of the achievements are the markup
+    i_title = unwrap >>> \achRec -> RepMarkup $ case achRec.mbTitle of
         Just title -> if achRec.name == "" then title else achRec.name <> " : " <> title
         Nothing -> achRec.name
     -- i_tags = unwrap >>> _.tags >>> map Tag
@@ -303,7 +306,7 @@ instance HasTabular Achievement where
 
 
 instance ItemModify Achievement where
-    setItemName newName = with \achRec -> achRec { name = newName }
+    setItemName newName = with \achRec -> achRec { name = unwrap newName }
 
 
 instance DecoratorsModify Achievement where

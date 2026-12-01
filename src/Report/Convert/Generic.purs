@@ -2,6 +2,8 @@ module Report.Convert.Generic where
 
 import Prelude
 
+import Report.Markup (toPlainText)
+
 
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Map (toUnfoldable) as Map
@@ -381,7 +383,7 @@ toImport =
         >>> ReportB.mapSubjectsIndexed (\idx subj ->
                 SubjImpl.getId subj
                      # Just
-                     # convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx (s_name @Impl.SubjectId subj)
+                     # convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx (toPlainText $ s_name @Impl.SubjectId subj)
                     <#> \subjId -> SubjImpl.mapId (const subjId) subj
             )
         >>> ReportB.catMaybesOfSubjects

@@ -2,6 +2,8 @@ module Report.Impl.Item where
 
 import Prelude
 
+import Report.Markup (RepMarkup)
+
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (class Newtype, wrap, unwrap)
 
@@ -19,7 +21,7 @@ import Yoga.JSON (class WriteForeign, class ReadForeign)
 
 
 type ItemRec item_tag =
-    { title :: String
+    { title :: RepMarkup
     , decorators :: Decorators
     , tabular :: Tabular TabularValue
     , tags :: Tags item_tag
@@ -65,7 +67,7 @@ instance TagsModify item_tag (Item item_tag) where
         unwrap >>> _ { tags = nextTags } >>> wrap
 
 
-init :: forall item_tag. String -> Item item_tag
+init :: forall item_tag. RepMarkup -> Item item_tag
 init name =
     Item
         { title: name

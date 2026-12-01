@@ -2,6 +2,8 @@ module GameLog.Types.Game where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), fromPlainText)
+
 import Data.Maybe (Maybe(..), maybe)
 import Data.Newtype (class Newtype, unwrap)
 import Data.String as String
@@ -193,7 +195,7 @@ instance HasTabular Game where
             # case gameRec.mbPlatform of
                 Nothing -> identity
                 Just thePlatform ->
-                    Tabular.insert' "platform" "Platform" $ TV.TVAtomic $ AV.PText $ GLT.encodePlatform thePlatform
+                    Tabular.insert' "platform" "Platform" $ TV.TVAtomic $ AV.PText $ fromPlainText $ GLT.encodePlatform thePlatform
             # case gameRec.mbPlaytime of
                 Nothing -> identity
                 Just (relation /\ thePlaytime) ->
@@ -217,7 +219,7 @@ instance IsSubjectId GameId Game where
 
 
 instance IsSubject GameId Game where
-    s_name  = unwrap >>> _.name
+    s_name  = unwrap >>> _.name >>> RepMarkup -- the names of the games are the markup
 
 
 instance HasStats Game where

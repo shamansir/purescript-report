@@ -5,6 +5,8 @@ module Report.AtomicValue
 
 import Prelude
 
+import Report.Markup (RepMarkup, toPlainText)
+
 import Report.AtomicValue.Tag (AtomicValueTag(..), AVStrValueTag(..), encodeAtomicValueTag, decodeAtomicValueTag)
 import Report.AtomicValue.Tag (AtomicValueTag(..), AVStrValueTag(..), encodeAtomicValueTag, decodeAtomicValueTag) as Exports
 
@@ -51,7 +53,7 @@ import Report.Decorators.Tags (RawTags(..), RawTag(..))
 data AtomicValue
     = None
     | Unknown
-    | PText String
+    | PText RepMarkup
     | PNumber Number
     | PInt Int
     | PBoolean Boolean
@@ -308,7 +310,7 @@ _readAtomicValue atag frgn =
         AVTUnknown -> pure Unknown
         AVTPInt -> PInt <$> (readImpl frgn :: F Int)
         AVTPNumber -> PNumber <$> (readImpl frgn :: F Number)
-        AVTPText -> PText <$> (readImpl frgn :: F String)
+        AVTPText -> PText <$> (readImpl frgn :: F RepMarkup)
         AVTPBoolean -> PBoolean <$> (readImpl frgn :: F Boolean)
         AVTPYear -> PYear <$> (readImpl frgn :: F Int)
         AVTPID -> PID <$> (readImpl frgn :: F Int)
@@ -440,7 +442,7 @@ toReadableString :: AtomicValue -> String
 toReadableString = case _ of
     None -> "-"
     Unknown -> "?"
-    PText t -> t
+    PText t -> toPlainText t
     PInt i -> fwc i
     PNumber n -> fnwc n
     PBoolean b -> if b then "true" else "false"

@@ -33,12 +33,12 @@ SBJ. <subject name> // <subject id>
 
 - `SBJ. <name> // <id>`: the subject, the id is optional.
 - `GRP. <title> // <segment>`: the group, the path segment is optional (the slug of the title by default); the full path is built from the segments of the parent groups.
-- `<title>`: the item, any line without a prefix; the title can contain [markup](Markup/README.md).
+- `<title>`: the item, any line without a prefix; the title can contain [markup](Markup/README.md), the lines after the first one of the multi-line title (i.e. with a code block) are `>>> <line>`.
 - `: <MRK>. <value>`: the decorator of the item, the marker says the type of the value.
 - `# <id> // <content>`: the tag, just `# <id>` when the content is the same; ids and contents can be nested with `::`, i.e. `# platform::switch // Switch`.
 - `- <label> // <id>`: the tabular entry, the value follows on the next line.
 - `; <MRK>. <value>`: the tabular value.
-- `>>> <line>`: the next line of the multi-line value right above it (descriptions, texts, levels).
+- `>>> <line>`: the next line of the multi-line value right above it (item titles, descriptions, texts, levels).
 - `; <MRK>. +++ <count>`: the composite tabular value, followed by its parts indented deeper.
 
 ```

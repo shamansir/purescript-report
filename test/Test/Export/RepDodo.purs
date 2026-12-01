@@ -13,6 +13,7 @@ import Data.Array.NonEmpty as NEA
 import Data.Either (Either(..), either)
 import Data.List.NonEmpty as NEL
 import Data.Maybe (Maybe(..))
+import Data.Newtype (unwrap)
 import Data.String as String
 
 import Test.Spec (Spec, it, itOnly, describe)
@@ -77,7 +78,7 @@ spec =
               <#> unfold
               <#> map Tuple.snd
               <#> Array.concat
-              <#> map (Tuple.fst >>> \(Group group) -> group.title /\ (tabularItem <$> Tabular.items group.tabular))
+              <#> map (Tuple.fst >>> \(Group group) -> unwrap group.title /\ (tabularItem <$> Tabular.items group.tabular))
           -- `AtomicValue` has no `Show` instance, so the values are compared as JSON
           tabularItem (Tabular.Item { key, label, value }) = key /\ label /\ case value of
             TV.TVAtomic aval -> Just $ JSON.writeJSON aval

@@ -138,7 +138,7 @@ printSubject =
             groupsDocs = mapWithIndex printGroup $ flatGroups children
         in case root of
             SubjectNode subjectRec ->
-                markTri subjKW <> D.text subjectRec.name <> D.space <> markSym subjIDKW <> D.text subjectRec.id
+                markTri subjKW <> D.text (unwrap subjectRec.name) <> D.space <> markSym subjIDKW <> D.text subjectRec.id
                 <> case subjectRec.tags of
                     [] -> mempty
                     _ -> D.break <> (_tagsBlock $ convertTagToDocLine <$> subjectRec.tags)
@@ -155,7 +155,7 @@ printGroup index (groupRec /\ items) =
         mbPathId = GroupPath.last groupRec.path
     in
     indentGroup (GroupPath.howDeep groupRec.path)
-        $ markTri groupKW <> D.text groupRec.title
+        $ markTri groupKW <> D.text (unwrap groupRec.title)
         <> case mbPathId of
             Just pathId -> D.space <> markSym pathKW <> (D.text $ unwrap pathId)
             Nothing -> mempty
@@ -172,7 +172,9 @@ printGroup index (groupRec /\ items) =
 
 printItem :: ItemNodeRec -> Doc Unit
 printItem itemRec =
-    D.text itemRec.title
+    -- the lines after the first one of the multi-line title are `>>> <line>`
+    let titleLines = _textLines (unwrap itemRec.title) in
+    NEA.head titleLines <> fold ((\line -> D.break <> markSym contKW <> line) <$> NEA.tail titleLines)
     <> case itemRec.decorators of
           [] -> mempty
           _ -> D.break <> (joinWith D.break $ (Tuple.uncurry $ _markedLines decKW) <$> _decoratorDocLines <$> itemRec.decorators)
@@ -349,7 +351,7 @@ _atomicDocLines = case _ of
     Unknown -> tmfp (P.PTAV AVTUnknown) /\ pure (D.text ".")
     PInt i -> tmfp (P.PTAV AVTPInt) /\ pure (D.text $ show i)
     PNumber n -> tmfp (P.PTAV AVTPNumber) /\ pure (D.text $ show n)
-    PText text -> tmfp (P.PTAV AVTPText) /\ _textLines text
+    PText text -> tmfp (P.PTAV AVTPText) /\ _textLines (unwrap text)
     ToComplete { done } -> tmfp (P.PTAV AVTToComplete) /\ pure (D.text $ if done then "DONE" else "TODO")
     PercentI i -> tmfp (P.PTAV AVTPercentI) /\ pure (D.text $ show i)
     PercentN n -> tmfp (P.PTAV AVTPercentN) /\ pure (D.text $ show n)
@@ -524,7 +526,7 @@ _decoratorDocLines =
         D.SEarnedAt ea ->
             tmf D.KEarnedAt /\ (pure $ orgDate $ CT.dateToRec ea)
         D.SDescription desc ->
-            tmf D.KDescription /\ _textLines desc
+            tmf D.KDescription /\ _textLines (unwrap desc)
         D.SReference path ->
             tmf D.KReference /\ (pure $ convertPath path)
         D.SJoinReference path ->
@@ -537,7 +539,7 @@ _tabValKeyOf = TV.typeKeyOf
 
 _tabularDocLines :: AtomicValue -> NonEmptyArray (Doc Unit)
 _tabularDocLines = case _ of
-    AV.PText text  -> _textLines text
+    AV.PText text  -> _textLines (unwrap text)
     AV.PInt i        -> pure $ D.text $ show i
     AV.PNumber n     -> pure $ D.text $ show n
     AV.PID id        -> pure $ D.text $ show id

@@ -2,6 +2,8 @@ module Report.Decorators.Progress where
 
 import Prelude
 
+import Report.Markup (toPlainText)
+
 import Foreign (F, Foreign, fail, ForeignError(..))
 
 import Data.Generic.Rep (class Generic)
@@ -69,7 +71,7 @@ _avToString :: AV.AtomicValue -> String -- FIXME: use `AV.toReadableString aval`
 _avToString = case _ of
     AV.None -> "<None>"
     AV.Unknown -> "<Unknown>"
-    AV.PText text -> done_ <> " " <> text
+    AV.PText text -> done_ <> " " <> toPlainText text
     AV.PNumber n -> done_ <> " " <> show n
     AV.PInt n -> done_ <> " " <> show n
     AV.ToComplete { done } -> if done then done_ else todo_

@@ -2,6 +2,8 @@ module Report.Impl.Group where
 
 import Prelude
 
+import Report.Markup (RepMarkup)
+
 
 import Report.Group as Core
 
@@ -24,11 +26,11 @@ rootGroupWith ∷ Stats → Group
 rootGroupWith = Core.rootGroupWith
 
 
-mkGroup ∷ Array PathSegment → String → Group
+mkGroup ∷ Array PathSegment → RepMarkup → Group
 mkGroup = Core.mkGroup
 
 
-mkGroupWith ∷ Array PathSegment → String → Stats -> Group
+mkGroupWith ∷ Array PathSegment → RepMarkup → Stats -> Group
 mkGroupWith = Core.mkGroupWith
 
 

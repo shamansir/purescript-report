@@ -2,6 +2,8 @@ module Report.Convert.Rep.Import.Parser where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), toPlainText)
+
 import Control.Alt ((<|>))
 import Data.Array as Array
 import Data.Array ((:))
@@ -198,7 +200,7 @@ assignDepths rawGroups =
 -- | otherwise slugify the title (lowercase, non-alphanumeric → '-').
 
 groupSegment :: RawRepGroup -> String
-groupSegment g = fromMaybe (titleToSlug g.title) g.pathId
+groupSegment g = fromMaybe (titleToSlug $ toPlainText $ RepMarkup g.title) g.pathId
 
 titleToSlug :: String -> String
 titleToSlug s = CU.fromCharArray $ map slugChar $ CU.toCharArray $ String.toLower s
@@ -273,6 +275,7 @@ tabularPartsDeeperThan parentSpaces = do
 
 
 -- | Item: leading spaces are read from the input and must exceed parentSpaces.
+-- | The lines after the first one of the multi-line title are `>>> <line>`.
 -- | Fails if the line starts with "GRP. " — that is a nested group, not an item.
 -- | Decorators and tags are parsed at the same indent as the item title.
 
@@ -282,8 +285,11 @@ itemAt parentSpaces = do
   let itemSpaces = String.length leading
   when (itemSpaces <= parentSpaces) $ fail "item not deeper than parent group"
   notFollowedBy (SP.string "GRP. ")
-  title <- restOfLine
+  firstLine <- restOfLine
+  -- the lines after the first one of the multi-line title
+  nextLines <- continuationLines itemSpaces
   eol
+  let title = String.joinWith "\n" $ Array.cons firstLine nextLines
   decs  <- toArr <$> SP.many (SP.try $ decoratorAtSpaces itemSpaces)
   tags  <- toArr <$> SP.many (SP.try $ tagAtSpaces itemSpaces)
   tabs  <- toArr <$> SP.many (SP.try $ tabularAtSpaces itemSpaces)
@@ -412,7 +418,7 @@ parseLogbookEntry str =
 
 atomicTabularFromRep :: TV.TabValTypeKey -> NonEmptyArray String -> Maybe AtomicValue
 atomicTabularFromRep tvKey raw = tvKey # case _ of
-  TV.TVTString        -> Just       $  AV.PText          $ String.joinWith "\n" $ NEA.toArray raw
+  TV.TVTString        -> Just       $  AV.PText          $ RepMarkup $ String.joinWith "\n" $ NEA.toArray raw
   TV.TVTInt           -> AV.PInt    <$> Int.fromString    fraw
   TV.TVTID            -> AV.PID     <$> Int.fromString    fraw
   TV.TVTYear          -> AV.PYear   <$> Int.fromString    fraw
@@ -446,7 +452,7 @@ parseBooleanAtomic = String.toLower >>> case _ of
 decoratorFromRep :: Key -> NonEmptyArray String -> Maybe Decorator
 decoratorFromRep dk raw = case dk of
   KProgress pvTag -> SProgress      <$> progressFromRep (RE.tmfp $ P._vtagFrom pvTag) raw
-  KDescription    -> Just            $  SDescription $ String.joinWith "\n" $ NEA.toArray raw
+  KDescription    -> Just            $  SDescription $ RepMarkup $ String.joinWith "\n" $ NEA.toArray raw
   KEarnedAt       -> SEarnedAt      <$> parseDate fraw
   KRating         -> PRating        <$> parseRating fraw
   KTask           -> Just            $  PTask $ taskPFromString fraw
@@ -463,7 +469,7 @@ _atomicFromRep avTag raw = case avTag of
   AV.AVTUnknown      -> Just AV.Unknown
   AV.AVTPInt         -> AV.PInt    <$> Int.fromString fraw
   AV.AVTPNumber      -> AV.PNumber <$> Number.fromString fraw
-  AV.AVTPText        -> Just $ AV.PText $ String.joinWith "\n" $ NEA.toArray raw
+  AV.AVTPText        -> Just $ AV.PText $ RepMarkup $ String.joinWith "\n" $ NEA.toArray raw
   AV.AVTToComplete   -> Just $ AV.ToComplete { done: (fraw == "DONE") || (fraw == "1") }
   AV.AVTPercentI     -> AV.PercentI <$> Int.fromString    (stripPercent fraw)
   AV.AVTPercentN     -> AV.PercentN <$> Number.fromString (stripPercent fraw)

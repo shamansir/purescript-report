@@ -2,6 +2,8 @@ module Report.Convert.Org.Import where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..), toPlainText, fromOrgInline)
+
 import Data.Maybe (Maybe(..), isNothing, isJust, maybe)
 import Data.Array as Array
 import Data.Either (Either(..))
@@ -79,11 +81,11 @@ fromOrg orgStr =
         otherNodes = Array.filter (isSubjectNode >>> isNothing) nodes
         defaultSubject =
             if Array.null otherNodes && not (Array.null subjectNodes) then []
-            else [ collectSubject 0 "Org" Nothing Tabular.empty otherNodes ]
+            else [ collectSubject 0 (RepMarkup "Org") Nothing Tabular.empty otherNodes ]
         subjects =
             Array.mapWithIndex
                 (\idx (OrgNode n) ->
-                    collectSubject (idx + Array.length defaultSubject) n.title
+                    collectSubject (idx + Array.length defaultSubject) (fromOrgInline n.title)
                         (isSubjectNode (OrgNode n) <#> Impl.SubjectId)
                         (subjectTabular n.properties)
                         n.children
@@ -98,9 +100,9 @@ fromOrg orgStr =
     subjectTabular properties =
         Tabular.fromArray' $ OrgTabular.tabularEntriesFromProperties properties
 
-    collectSubject :: Int -> String -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array OrgNode -> Maybe (subj /\ Array (group /\ Array item))
+    collectSubject :: Int -> RepMarkup -> Maybe Impl.SubjectId -> Tabular.Tabular TV.TabularValue -> Array OrgNode -> Maybe (subj /\ Array (group /\ Array item))
     collectSubject idx name mbId tabular nodes =
-        convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx name mbId >>= \subjId ->
+        convertSubjectId @subj_id @subj_tag @item_tag @subj @group @item @x idx (toPlainText name) mbId >>= \subjId ->
             convertSubject @subj_id @subj_tag @item_tag @subj @group @item @x
                 (Impl.Subject
                     { id     : subjId
@@ -119,19 +121,19 @@ fromOrg orgStr =
                 if Array.null topLeaves then []
                 else Array.catMaybes
                     [ convertGroup @subj_id @subj_tag @item_tag @subj @group @item @x
-                          (Group { path: GP.pathFromArray ["_root"], title: "_root", stats: Stats.SYetUnknown, tabular: Tabular.empty })
+                          (Group { path: GP.pathFromArray ["_root"], title: RepMarkup "_root", stats: Stats.SYetUnknown, tabular: Tabular.empty })
                           <#> \g -> g /\ Array.catMaybes (collectItem <$> topLeaves)
                     ]
         in rootResult <> Array.concatMap (collectBranch parentPath) branches
 
     collectBranch :: Array String -> OrgNode -> Array (group /\ Array item)
     collectBranch parentPath (OrgNode n) =
-        let myPath   = parentPath <> [ n.title ]
+        let myPath   = parentPath <> [ toPlainText $ fromOrgInline n.title ]
             leaves   = Array.filter isLeafNode n.children
             branches = Array.filter (not <<< isLeafNode) n.children
         in Array.catMaybes
             [ convertGroup @subj_id @subj_tag @item_tag @subj @group @item @x
-                  (Group { path: GP.pathFromArray myPath, title: n.title, stats: Stats.SYetUnknown, tabular: OrgTabular.tabularFromProperties n.properties })
+                  (Group { path: GP.pathFromArray myPath, title: fromOrgInline n.title, stats: Stats.SYetUnknown, tabular: OrgTabular.tabularFromProperties n.properties })
                   <#> \g -> g /\ Array.catMaybes (collectItem <$> leaves)
             ]
           <> Array.concatMap (collectBranch myPath) branches
@@ -152,7 +154,7 @@ fromOrg orgStr =
             rawTags    = Array.catMaybes $ Parser.parseTag <$> n.tags
         in convertItem @subj_id @subj_tag @item_tag @subj @group @item @x $
             Impl.Item
-                { title      : n.title
+                { title      : fromOrgInline n.title
                 , decorators : decorators
                 , tabular    : tabular
                 , tags       : Tags $

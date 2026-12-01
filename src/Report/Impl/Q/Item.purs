@@ -2,6 +2,8 @@ module Report.Impl.Q.Item where
 
 import Prelude
 
+import Report.Markup (fromPlainText)
+
 import Data.Newtype (wrap, unwrap)
 import Data.Tuple.Nested ((/\), type (/\))
 
@@ -13,8 +15,9 @@ import Report.Tabular as Tabular
 import Report.Decorators.Tabular.TabularValue
 
 
+-- | The title is the plain text, it is escaped
 mk :: forall item_tag. String -> Item item_tag
-mk = init
+mk = init <<< fromPlainText
 
 
 tags :: forall item_tag. Array item_tag -> Item item_tag -> Item item_tag

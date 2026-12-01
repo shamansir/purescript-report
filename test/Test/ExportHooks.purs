@@ -2,6 +2,8 @@ module Test.ExportHooks where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Data.Array as Array
 import Data.Either (Either(..))
 import Data.Maybe (Maybe(..))
@@ -39,7 +41,7 @@ import Yoga.JSON (writePrettyJSON) as JSON
 item :: String -> Impl.Item RawTag
 item title =
     Impl.Item
-        { title
+        { title : RepMarkup title
         , decorators : Decorators.empty
         , tags : Tags.Tags ([] :: Array RawTag)
         , tabular : Tabular.fromArray' []
@@ -51,7 +53,7 @@ sampleReport =
     build
         [ Impl.Subject
             { id : Impl.SubjectId "subj"
-            , name : "Subject"
+            , name : RepMarkup "Subject"
             , stats : Stats.defaultStats
             , tabular : Tabular.fromArray' []
             , tags : []
@@ -67,7 +69,7 @@ sampleReport =
 contentsOf :: RawReport -> Array (String /\ Array String)
 contentsOf report =
     Array.concat $ unfold report <#> \(_ /\ groups) ->
-        groups <#> \(Group group /\ items) -> group.title /\ (items <#> \(Impl.Item i) -> i.title)
+        groups <#> \(Group group /\ items) -> unwrap group.title /\ (items <#> \(Impl.Item i) -> unwrap i.title)
 
 
 spec :: Spec Unit
@@ -90,8 +92,8 @@ spec =
                     , group : \(Group group) tree ->
                         Tree.node (Tree.value tree)
                             $ Tree.children tree
-                            <> [ Tree.leaf $ Org.orgNode $ "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree) ]
-                    , item : \(Impl.Item i) -> Org.addProperties [ "Original" /\ String.toUpper i.title ]
+                            <> [ Tree.leaf $ Org.orgNode $ "extra in " <> unwrap group.title <> " after " <> show (Array.length $ Tree.children tree) ]
+                    , item : \(Impl.Item i) -> Org.addProperties [ "Original" /\ String.toUpper (unwrap i.title) ]
                     }
                 exported = Org.toOrgWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
                 shouldContain str =
@@ -117,8 +119,8 @@ spec =
                     , group : \(Group group) tree ->
                         Tree.node (Tree.value tree)
                             $ Tree.children tree
-                            <> [ Tree.leaf $ entry $ "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree) ]
-                    , item : \(Impl.Item i) (Smos.SmosEntry e) -> Smos.SmosEntry e { header = String.toUpper i.title }
+                            <> [ Tree.leaf $ entry $ "extra in " <> unwrap group.title <> " after " <> show (Array.length $ Tree.children tree) ]
+                    , item : \(Impl.Item i) (Smos.SmosEntry e) -> Smos.SmosEntry e { header = String.toUpper $ unwrap i.title }
                     }
                 entry header =
                     Smos.SmosEntry
@@ -146,17 +148,17 @@ spec =
                 hooks =
                     { subject : \(Impl.Subject subj) (SubjectWithGroups rec) ->
                         let Subject subjectRec = rec.subject
-                        in SubjectWithGroups rec { subject = Subject subjectRec { name = subjectRec.name <> " of " <> unwrap subj.id } }
+                        in SubjectWithGroups rec { subject = Subject subjectRec { name = subjectRec.name <> RepMarkup (" of " <> unwrap subj.id) } }
                     -- the items are already converted when the group hook is called
                     , group : \(Group group) rec ->
-                        rec { items = rec.items <> [ { title : "extra in " <> group.title <> " after " <> show (Array.length rec.items), decorators : [], tags : Tags.RawTags [], tabulars : [] } ] }
-                    , item : \(Impl.Item i) rec -> rec { title = String.toUpper i.title }
+                        rec { items = rec.items <> [ { title : RepMarkup $ "extra in " <> unwrap group.title <> " after " <> show (Array.length rec.items), decorators : [], tags : Tags.RawTags [], tabulars : [] } ] }
+                    , item : \(Impl.Item i) rec -> rec { title = RepMarkup $ String.toUpper $ unwrap i.title }
                     }
                 exported = Json.toJsonWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
             case Json.fromJson @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
                 Left err -> fail $ printImportError err <> "\n" <> exported
                 Right report -> do
-                    (unfold report <#> \(Impl.Subject subj /\ _) -> subj.name) `shouldEqual` [ "Subject of subj" ]
+                    (unfold report <#> \(Impl.Subject subj /\ _) -> unwrap subj.name) `shouldEqual` [ "Subject of subj" ]
                     contentsOf report `shouldEqual`
                         [ "Parent" /\ [ "FIRST", "extra in Parent after 1" ]
                         , "Child" /\ [ "SECOND", "THIRD", "extra in Child after 2" ]
@@ -170,14 +172,14 @@ spec =
             let
                 hooks =
                     { subject : \(Impl.Subject subj) -> Tree.update case _ of
-                        Rep.SubjectNode rec -> Rep.SubjectNode rec { name = rec.name <> " of " <> unwrap subj.id }
+                        Rep.SubjectNode rec -> Rep.SubjectNode rec { name = rec.name <> RepMarkup (" of " <> unwrap subj.id) }
                         other -> other
                     -- the subgroups and the items are already converted when the group hook is called
                     , group : \(Group group) tree ->
                         Tree.node (Tree.value tree)
                             $ Tree.children tree
-                            <> [ Tree.leaf $ Rep.ItemNode { title : "extra in " <> group.title <> " after " <> show (Array.length $ Tree.children tree), decorators : [], tags : [], tabulars : [] } ]
-                    , item : \(Impl.Item i) rec -> rec { decorators = rec.decorators <> [ Dec.SDescription $ String.toUpper i.title ] }
+                            <> [ Tree.leaf $ Rep.ItemNode { title : RepMarkup $ "extra in " <> unwrap group.title <> " after " <> show (Array.length $ Tree.children tree), decorators : [], tags : [], tabulars : [] } ]
+                    , item : \(Impl.Item i) rec -> rec { decorators = rec.decorators <> [ Dec.SDescription $ RepMarkup $ String.toUpper $ unwrap i.title ] }
                     }
                 exported = Rep.toRepWith @RR @Impl.SubjectId @RawTag @RawTag hooks includeAll sampleReport
                 shouldContain str =
@@ -187,7 +189,7 @@ spec =
             case Rep.fromRep @RR @Impl.SubjectId @RawTag @RawTag exported :: _ RawReport of
                 Left err -> fail $ printImportError err <> "\n" <> exported
                 Right report -> do
-                    (unfold report <#> \(Impl.Subject subj /\ _) -> subj.name) `shouldEqual` [ "Subject of subj" ]
+                    (unfold report <#> \(Impl.Subject subj /\ _) -> unwrap subj.name) `shouldEqual` [ "Subject of subj" ]
                     contentsOf report `shouldEqual`
                         -- `Parent` has one item and one subgroup
                         [ "Parent" /\ [ "first", "extra in Parent after 2" ]

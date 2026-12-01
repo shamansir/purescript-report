@@ -40,7 +40,7 @@ derive newtype instance Ord SampleGroup
 derive newtype instance Show SampleGroup
 
 instance IsGroup SampleGroup where
-    g_title _ = "" -- Not used
+    g_title _ = mempty -- Not used
     g_path (SG items) = GP.pathFromArray items
 
 instance HasStats SampleGroup where

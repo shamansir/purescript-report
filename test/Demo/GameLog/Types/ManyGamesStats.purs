@@ -75,7 +75,7 @@ instance ToImport  GameId GameTag         Tag Game Group Achievement GamesReport
 convertSubject :: Subject GameId GameTag -> Game
 convertSubject (Subject subjectRec) =
     Game
-    { name        : subjectRec.name
+    { name        : unwrap subjectRec.name
     , gameId      : subjectRec.id
     , mbPlatform  : subjectRec.tags # Array.findMap loadPlatformFromTag
     , mbSource    : subjectRec.tags # Array.findMap loadSourceFromTag
@@ -102,12 +102,12 @@ convertItem :: Item Tag -> Achievement
 convertItem  (Item itemRec) =
     Achievement
         { locked        : false -- FIXME: may be import it?
-        , mbDescription : itemRec.decorators # Dec.getDescription
+        , mbDescription : itemRec.decorators # Dec.getDescription <#> unwrap
         , mbEarnedAt    : itemRec.decorators # Dec.getEarnedAt
         , mbInternalId  : Nothing -- FIXME: may be import it?
         , mbReference   : itemRec.decorators # Dec.getReference
         , mbTitle       : Nothing -- Just itemRec.title
-        , name          : itemRec.title
+        , name          : unwrap itemRec.title
         , progress      : itemRec.decorators # Dec.firstProgress # fromMaybe (Progress.AV AV.Unknown)
         , tags          : map unwrap <$> unwrap $ itemRec.tags
         }

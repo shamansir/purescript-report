@@ -2,6 +2,8 @@ module Test.Samples.ArtistsReport where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Data.Newtype (class Newtype, unwrap, wrap)
 import Data.Maybe (Maybe(..))
 import Data.String as String
@@ -49,13 +51,13 @@ derive newtype instance Show Artist
 derive newtype instance Eq Artist
 
 
-instance IsItem        Artist where i_title      = unwrap
+instance IsItem        Artist where i_title      = unwrap >>> RepMarkup
 instance HasDecorators Artist where i_decorators = const Decorators.empty
 instance HasTabular    Artist where i_tabular    = const Tabular.empty
 
 
 instance IsGroup MyGroup where
-    g_title = unwrap >>> map String.toUpper >>> String.joinWith "::"
+    g_title = unwrap >>> map String.toUpper >>> String.joinWith "::" >>> RepMarkup
     g_path = unwrap >>> GP.pathFromArray
 
 

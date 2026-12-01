@@ -2,6 +2,8 @@ module GameLog.Dhall where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Control.Monad.Except as ME
 import Data.Array (snoc, catMaybes, concat, find) as Array
 import Data.Bifunctor (lmap)
@@ -133,7 +135,7 @@ collectFromDhall { collection } = -- TODO: use `trackedAt`
 
 loadProgressTextValue :: Progress -> Maybe String
 loadProgressTextValue = case _ of
-    AV (AV.PText txt) -> Just txt
+    AV (AV.PText txt) -> Just $ unwrap txt
     _ -> Nothing
 
 
@@ -275,7 +277,7 @@ readDhallRec ach =
       (Right $ pathFromRef ach.ref /\ dhallRecToAchievement ach)
       (\title -> Left $
         Group
-          { title : title
+          { title : RepMarkup title
           , stats : SYetUnknown
           , path : pathFromRef ach.ref
           , tabular : Tabular.empty

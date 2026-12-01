@@ -7,13 +7,14 @@ module Report.Convert.Rep.Export.RepNode where
    of the groups are generated when they are printed, so they are not in the nodes. -}
 
 import Report.GroupPath (GroupPath)
+import Report.Markup (RepMarkup)
 import Report.Decorator (Decorator)
 import Report.Decorators.Tags (RawTag)
 import Report.Convert.Types (TabularRec)
 
 
 type SubjectNodeRec =
-    { name     :: String
+    { name     :: RepMarkup
     , id       :: String
     , tags     :: Array RawTag
     , tabulars :: Array TabularRec
@@ -21,14 +22,14 @@ type SubjectNodeRec =
 
 
 type GroupNodeRec =
-    { title    :: String
+    { title    :: RepMarkup
     , path     :: GroupPath
     , tabulars :: Array TabularRec
     }
 
 
 type ItemNodeRec =
-    { title      :: String
+    { title      :: RepMarkup
     , decorators :: Array Decorator
     , tags       :: Array RawTag
     , tabulars   :: Array TabularRec

@@ -9,6 +9,8 @@ module Report.Convert.Org.Import.Properties
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Data.Array (catMaybes) as Array
 import Data.Int (fromString) as Int
 import Data.Maybe (Maybe(..))
@@ -51,7 +53,7 @@ atomicFromProperty avTag value = case avTag of
     AVTUnknown       -> Just Unknown
     AVTPInt          -> PInt <$> Int.fromString value
     AVTPNumber       -> PNumber <$> Number.fromString value
-    AVTPText         -> Just $ PText value
+    AVTPText         -> Just $ PText $ RepMarkup value
     AVTPBoolean      -> PBoolean <$> bool value
     AVTPYear         -> PYear <$> Int.fromString value
     AVTPID           -> PID <$> Int.fromString value
@@ -159,7 +161,7 @@ decoratorFromProperty dKey value = case dKey of
     D.KTask           -> D.PTask <$> mbTaskPFromString value
     D.KProgress vtag  -> D.SProgress <$> progressFromProperty (_vtagFrom vtag) value
     D.KEarnedAt       -> D.SEarnedAt <$> P.parseDate value
-    D.KDescription    -> Just $ D.SDescription value
+    D.KDescription    -> Just $ D.SDescription $ RepMarkup value
     D.KReference      -> D.SReference <$> P.parseGroupPath value
     D.KJoinReference  -> D.SJoinReference <$> P.parseGroupPath value
 

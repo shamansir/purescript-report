@@ -2,6 +2,8 @@ module Report.Decorators.Tabular.TabularValue where
 
 import Prelude
 
+import Report.Markup (RepMarkup, fromPlainText)
+
 import Data.Generic.Rep (class Generic)
 
 import Foreign (Foreign, F)
@@ -59,13 +61,15 @@ derive newtype instance ReadForeign  TVTag
 derive newtype instance WriteForeign TVTag
 
 
-instance ToTabularValue String TabularValue where toTV = Just <<< TVAtomic <<< PText
+-- | The plain text, it is escaped
+instance ToTabularValue String TabularValue where toTV = Just <<< TVAtomic <<< PText <<< fromPlainText
+instance ToTabularValue RepMarkup TabularValue where toTV = Just <<< TVAtomic <<< PText
 instance ToTabularValue Int TabularValue where toTV = Just <<< TVAtomic <<< PInt
 instance ToTabularValue Year TabularValue where toTV = Just <<< TVAtomic <<< PYear <<< unwrap
 instance ToTabularValue Number TabularValue where toTV = Just <<< TVAtomic <<< PNumber
 instance ToTabularValue (Maybe Int) TabularValue where toTV = map (TVAtomic <<< PInt)
 instance ToTabularValue (Maybe Number) TabularValue where toTV = map (TVAtomic <<< PNumber)
-instance ToTabularValue (Maybe String) TabularValue where toTV = map (TVAtomic <<< PText)
+instance ToTabularValue (Maybe String) TabularValue where toTV = map (TVAtomic <<< PText <<< fromPlainText)
 instance ToTabularValue (Maybe Year) TabularValue where toTV = map (TVAtomic <<< PInt <<< unwrap)
 
 
@@ -229,7 +233,7 @@ instance WriteForeign TabularValue where
 
 decodeAtomicWithKey :: TVTag -> Foreign -> F AtomicValue
 decodeAtomicWithKey key frgn = case key of
-    TVTag "S"  -> PText    <$> (readImpl frgn :: F String)
+    TVTag "S"  -> PText    <$> (readImpl frgn :: F RepMarkup)
     TVTag "N"  -> PNumber  <$> (readImpl frgn :: F Number)
     TVTag "I"  -> PInt     <$> (readImpl frgn :: F Int)
     TVTag "Y"  -> PYear    <$> (readImpl frgn :: F Int)
@@ -289,8 +293,12 @@ atomic = TVAtomic
 dec :: D.Decorator -> TabularValue
 dec = TVAtomic <<< fromDecorator
 
+-- | The plain text, it is escaped
 str :: String -> TabularValue
-str = TVAtomic <<< PText
+str = TVAtomic <<< PText <<< fromPlainText
+
+markup :: RepMarkup -> TabularValue
+markup = TVAtomic <<< PText
 
 num :: Number -> TabularValue
 num = TVAtomic <<< PNumber

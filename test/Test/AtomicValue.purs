@@ -2,6 +2,8 @@ module Test.AtomicValue where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Data.Array as Array
 import Data.Array.NonEmpty as NEA
 import Data.String (joinWith, trim) as String
@@ -77,7 +79,7 @@ samples :: Array AtomicValue
 samples =
     [ None
     , Unknown
-    , PText "Some text"
+    , PText (RepMarkup "Some text")
     , PNumber 2.5
     , PNumber (-0.75)
     , PInt 42
@@ -224,7 +226,7 @@ decoratorSamples =
     , Dec.SProgress $ LS $ LevelsE { reached : 3, total : 7 }
     , Dec.SProgress $ LS $ LevelsC { levelReached : 2, reachedAtCurrent : 40, totalLevels : 5, maximumAtCurrent : 100, date : Nothing }
     , Dec.SEarnedAt $ date 12 8 2025
-    , Dec.SDescription "Some details"
+    , Dec.SDescription (RepMarkup "Some details")
     , Dec.SReference $ GP.path [ "games", "switch" ]
     , Dec.SJoinReference $ GP.path [ "games", "ps5" ]
     ]

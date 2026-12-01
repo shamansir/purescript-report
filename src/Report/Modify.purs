@@ -2,6 +2,8 @@ module Report.Modify where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Array ((:))
 import Data.Array (index, catMaybes, snoc, updateAt, concat, any, filter, concat) as Array
@@ -86,7 +88,7 @@ type Modification subj_id =
 
 
 class GroupModify group where
-    setGroupName :: String -> group -> group
+    setGroupName :: RepMarkup -> group -> group
 
 
 class StatsModify a where
@@ -102,7 +104,7 @@ class TagsModify t a where
 
 
 class ItemModify a where
-    setItemName :: String -> a -> a
+    setItemName :: RepMarkup -> a -> a
 
 
 modifyAt
@@ -124,11 +126,11 @@ modifyAt { subjId, what, newValue, path } report = case what of
     Subj ->
         report
     GroupName -> do
-        Report.withGroup subjId path (setGroupName $ unwrapEditable newValue) report
+        Report.withGroup subjId path (setGroupName $ RepMarkup $ unwrapEditable newValue) report
     -- GroupStat -> do
     --     Report.withGroup subj path (\group -> setGroupStats (groupStatsFromEditable newValue group) group) report
     ItemName itemIdx -> do
-        Report.withItem subjId path itemIdx (setItemName $ unwrapEditable newValue) report
+        Report.withItem subjId path itemIdx (setItemName $ RepMarkup $ unwrapEditable newValue) report
     ItemDecorator itemIdx deckey -> do
         Report.withItem subjId path itemIdx (setDecorator deckey) report
     ItemTag itemIdx tagIdx ->

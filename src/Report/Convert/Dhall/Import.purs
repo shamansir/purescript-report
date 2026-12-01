@@ -2,6 +2,8 @@ module Report.Convert.Dhall.Import where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Foreign (F, Foreign)
 
 import Control.Alt ((<|>))
@@ -145,7 +147,7 @@ fromDhall jsonStr =
             convertSubject   @subj_id @subj_tag @item_tag @subj @group @item @x
                 (Impl.Subject
                     { id : subjId
-                    , name : subjectRec.name
+                    , name : RepMarkup subjectRec.name
                     , stats : Stats.SYetUnknown
                     , tabular : TV.progress <$> loadTabular subjectRec.tabular
                     , tags : Array.catMaybes $ convertSubjectTag @subj_id @subj_tag @item_tag @subj @group @item @x
@@ -158,7 +160,7 @@ fromDhall jsonStr =
                 (Impl.Group
                     { path : pathFromRef groupRec.ref
                     , stats : Stats.SYetUnknown
-                    , title : groupRec.title
+                    , title : RepMarkup groupRec.title
                     , tabular : Tabular.empty
                     }
                 )
@@ -170,14 +172,14 @@ fromDhall jsonStr =
                 --     _          -> Nothing
             in convertItem @subj_id @subj_tag @item_tag @subj @group @item @x
                 (Impl.Item
-                    { title : fromMaybe (fromMaybe "???" itemRec.title) itemRec.key
+                    { title : RepMarkup $ fromMaybe (fromMaybe "???" itemRec.title) itemRec.key
                     , decorators :
                         Decorators.fromArray
                             $ Array.catMaybes
                             $ Array.cons
                                 ( mbProgress       <#> Dec.SProgress <#> \p -> Dec.keyOf p /\ p )
                                 -- [ mbTask        <#>                   \t -> Dec.KTask        /\ Dec.PTask t -- FIXME: could duplicate task since takes from decorator
-                                [ itemRec.detailed <#>                   \d -> Dec.KDescription   /\ Dec.SDescription d
+                                [ itemRec.detailed <#>                   \d -> Dec.KDescription   /\ Dec.SDescription (RepMarkup d)
                                 , itemRec.selfRef  <#> pathFromRef   <#> \p -> Dec.KReference     /\ Dec.SReference p
                                 , itemRec.joinRef  <#> pathFromRef   <#> \p -> Dec.KJoinReference /\ Dec.SJoinReference p
                                 , itemRec.date     <#>                   \d -> Dec.KEarnedAt      /\ Dec.SEarnedAt (CT.dateFromRec d)

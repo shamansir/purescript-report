@@ -2,6 +2,8 @@ module Report.AtomicValue.Format where
 
 import Prelude
 
+import Report.Markup (toPlainText)
+
 import Data.Array ((:))
 import Data.Maybe (Maybe(..), maybe)
 
@@ -90,7 +92,7 @@ formatTextual = case _ of
     RAV.Unknown ->
         pure $ c_unk "?"
     RAV.PText text ->
-        pure $ c_text text
+        pure $ c_text $ toPlainText text
     RAV.PInt int ->
         fmt_int int
     RAV.PNumber num ->

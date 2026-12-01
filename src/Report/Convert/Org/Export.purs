@@ -2,6 +2,8 @@ module Report.Convert.Org.Export where
 
 import Prelude
 
+import Report.Markup (toOrgInline)
+
 import Foreign (Foreign, F)
 import Control.Monad.Except (runExcept)
 
@@ -110,7 +112,7 @@ toOrgWith hooks inclRule =
         subjectNode :: Subject -> OrgNode
         subjectNode subject =
             let subjectRec = unwrap subject in
-            Node.orgNode subjectRec.name
+            Node.orgNode (toOrgInline subjectRec.name)
                 # Node.setProperties
                     (Array.catMaybes
                         [ Just $ "Id" /\ unwrap subjectRec.id
@@ -121,7 +123,7 @@ toOrgWith hooks inclRule =
         groupNode :: Int -> Group -> OrgNode
         groupNode index group =
             let groupRec = unwrap group in
-            Node.orgNode groupRec.title
+            Node.orgNode (toOrgInline groupRec.title)
                 # Node.setProperties
                     (  [ "Path" /\ docStr (orgPath groupRec.path)
                        , "Index" /\ show index
@@ -134,7 +136,7 @@ toOrgWith hooks inclRule =
             let
                 decoratorsProperties = Array.concat $ convertDecoratorToProperty <$> itemRec.decorators
                 mbTagsProperty       = convertTagsToProperty $ unwrap itemRec.tags
-                titleProperty        = "Title" /\ D.text itemRec.title
+                titleProperty        = "Title" /\ D.text (toOrgInline itemRec.title)
                 planning             = Array.mapMaybe _tabularToPlanning itemRec.tabulars
                 -- the values which were not written as planning
                 tabularProperties    =
@@ -146,7 +148,7 @@ toOrgWith hooks inclRule =
             in
             OrgNode
                 { prefixes   : docStr <$> (Array.catMaybes $ convertDecoratorToPrefix <$> itemRec.decorators)
-                , title      : itemRec.title
+                , title      : toOrgInline itemRec.title
                 , suffixes   : docStr <$> (Array.catMaybes $ convertDecoratorToSuffix <$> itemRec.decorators)
                 , tags       : convertTags $ unwrap itemRec.tags
                 , planning   : planning
@@ -205,7 +207,7 @@ toOrgWith hooks inclRule =
                     D.SEarnedAt ea ->
                         Just $ D.text " at " <> orgDate (CT.dateToRec ea)
                     D.SDescription desc ->
-                        Just $ D.text "/ " <> D.text desc <> D.text " /"
+                        Just $ D.text "/ " <> D.text (toOrgInline desc) <> D.text " /"
                     D.SReference _ ->
                         Nothing
                     _ -> mempty
@@ -257,7 +259,7 @@ _decoratorPropertyValue = case _ of
     D.SEarnedAt ea ->
         pure $ orgDate (CT.dateToRec ea)
     D.SDescription desc ->
-        pure $ D.text desc
+        pure $ D.text $ unwrap desc
     D.SReference path ->
         pure $ orgPath path
     D.SJoinReference path ->
@@ -276,7 +278,7 @@ _atomicPropertyValue = case _ of
     Unknown -> mempty
     PInt i -> pure $ D.text (show i)
     PNumber n -> pure $ D.text (show n)
-    PText text -> pure $ D.text text
+    PText text -> pure $ D.text $ unwrap text
     ToComplete { done } -> pure $ D.text (if done then "true" else "false")
     PercentI i -> pure $ D.text (show i)
     PercentN n -> pure $ D.text (show n)
@@ -437,7 +439,7 @@ _atomicSuffixOneLiner = case _ of
     Unknown -> mempty
     PInt i -> pure $ D.text $ show i
     PNumber n -> pure $ D.text $ show n
-    PText text -> pure $ D.text text
+    PText text -> pure $ D.text $ toOrgInline text
     ToComplete { done } -> mempty -- FIXME: goes as prefix
     PercentI i -> pure $ D.text (show i) <> D.text "%"
     PercentN n -> pure $ D.text (show n) <> D.text "%"

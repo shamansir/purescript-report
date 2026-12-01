@@ -2,6 +2,8 @@ module Report.Impl.Subject where
 
 import Prelude
 
+import Report.Markup (RepMarkup)
+
 import Data.Maybe (Maybe(..))
 import Data.Int (fromString) as Int
 import Data.Array (catMaybes) as Array
@@ -21,7 +23,7 @@ import Yoga.JSON (class WriteForeign, class ReadForeign)
 
 
 type SubjectRec subj_id subj_tag =
-    { name :: String
+    { name :: RepMarkup
     , id :: subj_id
     -- , properties :: Array DhallProperty
     , stats :: Stats
@@ -77,7 +79,7 @@ instance HasStats (Subject subj_id subj_tag) where
     i_stats = _.stats <<< unwrap
 
 
-init :: forall subj_id subj_tag. subj_id -> String -> Subject subj_id subj_tag
+init :: forall subj_id subj_tag. subj_id -> RepMarkup -> Subject subj_id subj_tag
 init subj_id name =
     Subject
         { name

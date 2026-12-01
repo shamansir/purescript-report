@@ -114,7 +114,7 @@ toTextWith cfg inclRule =
         convertSubject :: { subject :: Subject, groups :: Array { group :: Group, items :: Array ItemRec } } -> Doc Unit
         convertSubject { subject, groups } =
             let subjectRec = unwrap subject in
-            D.text "#" <> D.space <> D.text subjectRec.name <> D.space <> maybe mempty identity (renderStats subjectRec.stats)
+            D.text "#" <> D.space <> D.text (unwrap subjectRec.name) <> D.space <> maybe mempty identity (renderStats subjectRec.stats)
             <> case subjectRec.tags of
                 [] -> mempty
                 _ -> D.break <> D.indent (tags subjectRec.tags)
@@ -140,7 +140,7 @@ toTextWith cfg inclRule =
                 groupDeepLevel = GroupPath.howDeep groupRec.path
                 groupIndent = addIndent groupDeepLevel
             in
-            groupIndent (D.text (show index) <> D.text "." <+> D.text groupRec.title <+> maybe mempty addPostfixSpace (renderStats groupRec.stats) <> convertPath groupRec.path)
+            groupIndent (D.text (show index) <> D.text "." <+> D.text (unwrap groupRec.title) <+> maybe mempty addPostfixSpace (renderStats groupRec.stats) <> convertPath groupRec.path)
             <> D.break
             <> case items of
                 [] -> mempty
@@ -165,7 +165,7 @@ toTextWith cfg inclRule =
                         suffixes -> D.space <> joinWith D.space suffixes
                 decoratorRestLines _ = Array.concat $ convertDecoratorToRestLines <$> itemRec.decorators
             in
-            itemIndent (decoratorsPrefixesDoc <> D.text itemRec.title <> decoratorsSuffixesDoc)
+            itemIndent (decoratorsPrefixesDoc <> D.text (unwrap itemRec.title) <> decoratorsSuffixesDoc)
             <> case itemRec.decorators of
                 [] -> mempty
                 _  -> case decoratorRestLines unit of
@@ -225,7 +225,7 @@ toTextWith cfg inclRule =
                     D.SEarnedAt ea ->
                         Just $ D.text " at " <> textDate (CT.dateToRec ea)
                     D.SDescription desc ->
-                        Just $ D.text "/ " <> D.text desc <> D.text " /"
+                        Just $ D.text "/ " <> D.text (unwrap desc) <> D.text " /"
                     D.SReference _ ->
                         Nothing
                     _ -> mempty
@@ -321,7 +321,7 @@ _tabularValueDoc = case _ of
 
 _tabularAtomicValueDoc :: AtomicValue -> Doc Unit
 _tabularAtomicValueDoc = case _ of
-    AV.PText str -> D.text str
+    AV.PText str -> D.text $ unwrap str
     AV.PNumber num -> D.text $ show num
     AV.PBoolean b -> D.text $ show b
     AV.PInt i -> D.text $ show i
@@ -349,7 +349,7 @@ _atomicSuffixOneLiner = case _ of
     Unknown -> mempty
     PInt i -> pure $ D.text $ show i
     PNumber n -> pure $ D.text $ show n
-    PText text -> pure $ D.text text
+    PText text -> pure $ D.text $ unwrap text
     ToComplete { done } -> mempty -- FIXME: goes as prefix
     PercentI i -> pure $ D.text (show i) <> D.text "%"
     PercentN n -> pure $ D.text (show n) <> D.text "%"

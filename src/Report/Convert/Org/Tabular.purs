@@ -19,6 +19,8 @@ module Report.Convert.Org.Tabular where
 
 import Prelude
 
+import Report.Markup (RepMarkup(..))
+
 import Control.Alternative (guard)
 
 import Data.Array as Array
@@ -77,7 +79,7 @@ atomicPropertyLines aval =
 -- | Any value which has no known marker or can not be parsed with its marker is text.
 atomicFromPropertyLines :: NonEmptyArray String -> AtomicValue
 atomicFromPropertyLines lines =
-    fromMaybe (PText $ String.joinWith "\n" $ NEA.toArray lines) do
+    fromMaybe (PText $ RepMarkup $ String.joinWith "\n" $ NEA.toArray lines) do
         let first = NEA.head lines
             marker = TM $ String.take 3 first
         guard $ looksMarked first
