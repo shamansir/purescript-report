@@ -791,7 +791,8 @@
         "ref": "7a0610f165ccbd4f06a9923a4d49a00520a92da3"
       },
       "text-formatting": {
-        "path": "../purescript-doc"
+        "git": "https://github.com/shamansir/purescript-doc.git",
+        "ref": "ccc774205f9cd69a7cb653c9cc6bb5ef187e205c"
       },
       "yoga-tree-svg": {
         "git": "https://github.com/shamansir/purescript-yoga-tree-svg.git",
@@ -2050,8 +2051,9 @@
       ]
     },
     "text-formatting": {
-      "type": "local",
-      "path": "../purescript-doc",
+      "type": "git",
+      "url": "https://github.com/shamansir/purescript-doc.git",
+      "rev": "ccc774205f9cd69a7cb653c9cc6bb5ef187e205c",
       "dependencies": [
         "arrays",
         "bifunctors",
